@@ -131,15 +131,46 @@ td.num,th.num{text-align:right;white-space:nowrap}
 .pave button{min-height:56px;font-size:22px;font-weight:700;border-radius:12px;border:1px solid var(--bord);background:#fff}
 .affiche-prix{font-size:34px;font-weight:800;text-align:center;padding:10px;border:2px solid var(--bord);border-radius:12px;background:#fff}
 
+.pastille{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--orange);color:#fff;font-size:12px;margin-left:4px}
+#rappel{position:sticky;top:60px;z-index:19;background:#fff4e0;border-bottom:2px solid var(--orange);padding:8px 12px;display:flex;gap:8px;align-items:center;overflow-x:auto}
+#rappel .titre{font-weight:800;color:#8a4a06;white-space:nowrap}
+#rappel button{border:1px solid #f0c98c;background:#fff;border-radius:10px;padding:6px 10px;white-space:nowrap;font-size:14px;min-height:40px}
+#rappel button.retard{border-color:var(--rouge);color:var(--rouge);font-weight:700}
+.cmd.bientot{box-shadow:0 0 0 2px var(--orange)}
+.grille-reglages{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.st-brouillon{background:#eee6da;color:#5c4a38}
+.st-envoye{background:#dbeefe;color:#1d4e7a}
+.st-accepte{background:#dcf1e2;color:#1f6136}
+.st-refuse{background:#f3dddb;color:#8c1d17}
+.tab-devis td input,.tab-devis td select{border:1px solid var(--bord);border-radius:8px;padding:6px 8px;min-height:42px;width:100%;background:#fff}
+.tab-devis td{padding:6px 4px;vertical-align:middle}
+.grille-devis{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.ajout-devis{position:relative}
+.ajout-devis .menu{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:300px;overflow:auto}
+.ajout-devis .menu button{display:flex;justify-content:space-between;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-bottom:1px solid var(--fond)}
+.ajout-devis .menu button:hover{background:var(--fond)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--texte);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;font-weight:600;box-shadow:0 8px 24px #0004;max-width:90vw}
 
 /* Impression */
 #impression{display:none}
 @media print{
   body{background:#fff}
-  header,main,.voile,#toast{display:none!important}
+  header,main,.voile,#toast,#rappel{display:none!important}
   #impression{display:block;font:12px/1.35 system-ui,sans-serif;color:#000}
   #impression .ticket{width:72mm;margin:0 auto;page-break-after:always}
+  #impression .entete{text-align:center;font-size:11px;margin-bottom:6px;white-space:pre-line}
+  #impression .entete b{font-size:14px}
+  #impression .a4{font-size:11.5px;color:#000}
+  #impression .a4 .haut{display:flex;justify-content:space-between;gap:20px;margin-bottom:24px}
+  #impression .a4 .boite{border:1px solid #000;padding:8px 12px;min-width:220px;white-space:pre-line}
+  #impression .a4 h1{text-align:left;font-size:22px;margin:0 0 4px}
+  #impression .a4 table{width:100%;border-collapse:collapse;margin:12px 0}
+  #impression .a4 th{background:#eee;border:1px solid #999;padding:5px;font-size:11px;color:#000}
+  #impression .a4 td{border:1px solid #999;padding:5px}
+  #impression .a4 .totx{margin-left:auto;width:280px}
+  #impression .a4 .totx td{border:0;border-bottom:1px solid #ccc}
+  #impression .a4 .signature{display:flex;justify-content:space-between;margin-top:24px;gap:20px}
+  #impression .a4 .signature div{border:1px solid #000;padding:8px;width:48%;height:100px}
   #impression .ticket:last-child{page-break-after:auto}
   #impression h1{font-size:16px;text-align:center;margin:0 0 4px}
   #impression .num{font-size:22px;font-weight:800;text-align:center;border:2px solid #000;padding:4px;margin:6px 0}
@@ -164,12 +195,15 @@ td.num,th.num{text-align:right;white-space:nowrap}
   <h1>🥖 Commandes</h1>
   <nav id="onglets">
     <button data-vue="nouvelle" class="actif">＋ Nouvelle</button>
-    <button data-vue="commandes">Commandes</button>
+    <button data-vue="commandes">Commandes <span id="badge-rappel" class="pastille cache"></span></button>
     <button data-vue="production">Production</button>
+    <button data-vue="devis">Devis</button>
     <button data-vue="articles">Articles</button>
+    <button data-vue="reglages">Réglages</button>
   </nav>
   <span id="etat-synchro"></span>
 </header>
+<div id="rappel" class="cache"></div>
 
 <main>
   <!-- NOUVELLE COMMANDE -->
@@ -257,6 +291,46 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <tbody id="tbody-articles"></tbody>
       </table>
     </div>
+  </section>
+
+  <!-- DEVIS -->
+  <section id="vue-devis" class="vue">
+    <div id="devis-liste-zone">
+      <div class="ligne-outils">
+        <div class="puces" id="filtres-devis"></div>
+        <input class="saisie" id="recherche-devis" type="search" placeholder="🔎 Client, n° ou article" style="flex:1;min-width:200px">
+        <button class="btn prim" id="btn-nouveau-devis">＋ Nouveau devis</button>
+      </div>
+      <div class="liste-cmd" id="liste-devis"></div>
+    </div>
+    <div id="devis-edition" class="cache"></div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="vue-reglages" class="vue">
+    <div class="carte" style="padding:14px">
+      <h3 style="margin-top:0">La boulangerie</h3>
+      <p style="color:var(--doux);margin-top:0">Ces informations apparaissent en tête des bons de commande et des devis.</p>
+      <div class="grille-reglages">
+        <label class="champ">Nom de la boulangerie<input data-r="nom"></label>
+        <label class="champ">Téléphone<input data-r="telephone" type="tel"></label>
+        <label class="champ" style="grid-row:span 2">Adresse<textarea data-r="adresse" rows="3" placeholder="12 rue du Four&#10;73000 Chambéry"></textarea></label>
+        <label class="champ">E-mail<input data-r="email" type="email"></label>
+        <label class="champ">SIRET<input data-r="siret"></label>
+        <label class="champ">N° TVA intracommunautaire<input data-r="tvaIntra"></label>
+        <label class="champ">Message en bas des bons<input data-r="piedBon"></label>
+      </div>
+      <h3>Rappel des commandes</h3>
+      <div class="grille-reglages">
+        <label class="champ">Prévenir quand le retrait est dans (minutes)<input data-r="delaiRappel" type="number" min="5" step="5"></label>
+      </div>
+      <h3>Devis</h3>
+      <div class="grille-reglages">
+        <label class="champ">Validité par défaut (jours)<input data-r="validiteDevis" type="number" min="1"></label>
+        <label class="champ">Acompte demandé par défaut (%)<input data-r="acompteDevis" type="number" min="0" max="100"></label>
+        <label class="champ" style="grid-column:1/-1">Conditions imprimées sur les devis<textarea data-r="conditionsDevis" rows="3"></textarea></label>
+      </div>
+    </div>
     <div class="carte" style="padding:14px;margin-top:14px">
       <h3 style="margin-top:0">Sauvegarde</h3>
       <p style="color:var(--doux);margin-top:0" id="info-stockage"></p>
@@ -322,8 +396,16 @@ const STATUTS = {
    Stockage : serveur du magasin si disponible, sinon cet appareil
    ========================================================= */
 const CLE_LOCALE = 'boulangerie-commandes-v1';
+const COMPTEURS = { commandes: 'compteur', devis: 'compteurDevis' };
+const REGLAGES_DEFAUT = {
+  nom: 'Ma Boulangerie', adresse: '', telephone: '', email: '', siret: '', tvaIntra: '',
+  piedBon: 'Merci de votre commande !',
+  delaiRappel: 60,
+  validiteDevis: 30, acompteDevis: 30,
+  conditionsDevis: "Devis gratuit. Commande confirmée à réception du devis signé avec la mention « Bon pour accord » et du versement de l'acompte. Solde à régler au retrait.",
+};
 const Donnees = {
-  mode: 'local', rev: -1, articles: [], commandes: [], compteur: 0,
+  mode: 'local', rev: -1, articles: [], commandes: [], devis: [], reglages: { ...REGLAGES_DEFAUT }, compteur: 0, compteurDevis: 0,
 
   async demarrer() {
     if (location.protocol.startsWith('http')) {
@@ -340,9 +422,7 @@ const Donnees = {
       } catch (e) { /* pas de serveur : on reste en local */ }
     }
     const d = JSON.parse(localStorage.getItem(CLE_LOCALE) || 'null') || {};
-    this.articles = d.articles || this.articlesDepart();
-    this.commandes = d.commandes || [];
-    this.compteur = d.compteur || 0;
+    this.appliquer({ ...d, articles: d.articles || this.articlesDepart() });
     this.sauverLocal();
   },
 
@@ -351,11 +431,15 @@ const Donnees = {
   },
 
   appliquer(e) {
-    this.rev = e.rev; this.articles = e.articles; this.commandes = e.commandes || []; this.compteur = e.compteur || 0;
+    this.rev = e.rev ?? -1; this.articles = e.articles;
+    this.commandes = e.commandes || []; this.devis = e.devis || [];
+    this.reglages = { ...REGLAGES_DEFAUT, ...(e.reglages || {}) };
+    this.compteur = e.compteur || 0; this.compteurDevis = e.compteurDevis || 0;
   },
 
   sauverLocal() {
-    localStorage.setItem(CLE_LOCALE, JSON.stringify({ articles: this.articles, commandes: this.commandes, compteur: this.compteur }));
+    const { articles, commandes, devis, reglages, compteur, compteurDevis } = this;
+    localStorage.setItem(CLE_LOCALE, JSON.stringify({ articles, commandes, devis, reglages, compteur, compteurDevis }));
   },
 
   async api(methode, url, corps) {
@@ -377,38 +461,46 @@ const Donnees = {
     } catch (err) { majSynchro(false); }
   },
 
-  async ajouterCommande(c) {
+  // coll = 'commandes' ou 'devis'
+  async ajouter(coll, c) {
     if (this.mode === 'serveur') {
-      const r = await this.api('POST', 'api/commandes', c);
-      this.commandes.push(r.commande); this.rev = r.rev;
-      return r.commande;
+      const r = await this.api('POST', 'api/' + coll, c);
+      this[coll].push(r.element); this.rev = r.rev;
+      return r.element;
     }
-    c.numero = ++this.compteur;
-    this.commandes.push(c); this.sauverLocal();
+    c.numero = ++this[COMPTEURS[coll]];
+    this[coll].push(c); this.sauverLocal();
     return c;
   },
 
-  async modifierCommande(c) {
+  async modifier(coll, c) {
     c.modifieLe = new Date().toISOString();
-    if (this.mode === 'serveur') {
-      const r = await this.api('PUT', 'api/commandes/' + c.id, c);
-      this.rev = r.rev;
-    }
-    const i = this.commandes.findIndex((x) => x.id === c.id);
-    if (i >= 0) this.commandes[i] = c;
+    if (this.mode === 'serveur') this.rev = (await this.api('PUT', `api/${coll}/${c.id}`, c)).rev;
+    const i = this[coll].findIndex((x) => x.id === c.id);
+    if (i >= 0) this[coll][i] = c;
     if (this.mode === 'local') this.sauverLocal();
     return c;
   },
 
-  async supprimerCommande(id) {
-    if (this.mode === 'serveur') this.rev = (await this.api('DELETE', 'api/commandes/' + id)).rev;
-    this.commandes = this.commandes.filter((x) => x.id !== id);
+  async supprimer(coll, id) {
+    if (this.mode === 'serveur') this.rev = (await this.api('DELETE', `api/${coll}/${id}`)).rev;
+    this[coll] = this[coll].filter((x) => x.id !== id);
     if (this.mode === 'local') this.sauverLocal();
   },
+
+  ajouterCommande(c) { return this.ajouter('commandes', c); },
+  modifierCommande(c) { return this.modifier('commandes', c); },
+  supprimerCommande(id) { return this.supprimer('commandes', id); },
 
   async enregistrerArticles(liste) {
     this.articles = liste;
     if (this.mode === 'serveur') this.rev = (await this.api('PUT', 'api/articles', { articles: liste })).rev;
+    else this.sauverLocal();
+  },
+
+  async enregistrerReglages(r) {
+    this.reglages = r;
+    if (this.mode === 'serveur') this.rev = (await this.api('PUT', 'api/reglages', { reglages: r })).rev;
     else this.sauverLocal();
   },
 
@@ -417,9 +509,12 @@ const Donnees = {
       await this.api('PUT', 'api/restaurer', d);
       this.rev = -1; await this.rafraichir();
     } else {
-      this.articles = d.articles || this.articles;
-      this.commandes = d.commandes || [];
-      this.compteur = Math.max(d.compteur || 0, ...this.commandes.map((c) => c.numero || 0), 0);
+      const maxNum = (l) => Math.max(0, ...l.map((c) => c.numero || 0));
+      this.appliquer({
+        ...d, articles: d.articles || this.articles,
+        compteur: Math.max(d.compteur || 0, maxNum(d.commandes || [])),
+        compteurDevis: Math.max(d.compteurDevis || 0, maxNum(d.devis || [])),
+      });
       this.sauverLocal();
     }
   },
@@ -439,11 +534,14 @@ let vueActive = 'nouvelle';
 function afficherVue(v) {
   vueActive = v;
   Donnees.rafraichir();
+  majRappels();
   $$('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v));
   $$('.vue').forEach((s) => s.classList.toggle('active', s.id === 'vue-' + v));
   if (v === 'commandes') rendreListe();
   if (v === 'production') rendreProduction();
   if (v === 'articles') rendreAdmin();
+  if (v === 'devis') rendreDevis();
+  if (v === 'reglages') rendreReglages();
   if (v === 'nouvelle') rendreCatalogue();
   window.scrollTo(0, 0);
 }
@@ -454,6 +552,9 @@ function surChangementDistant() {
   if (vueActive === 'production') rendreProduction();
   if (vueActive === 'articles' && !document.activeElement?.closest('.tab-articles')) rendreAdmin();
   if (vueActive === 'nouvelle') rendreCatalogue();
+  if (vueActive === 'devis') rendreDevis();
+  if (vueActive === 'reglages') rendreReglages();
+  majRappels();
 }
 
 /* =========================================================
@@ -606,12 +707,13 @@ function remplirFormulaire() {
   $('#c-payee').checked = !!b.payee; $('#c-vendeur').value = b.vendeur || '';
   const be = $('#bandeau-edition');
   if (b.id) { be.innerHTML = `<span>Modification de la commande n° ${b.numero}</span><button class="btn petit" id="btn-annuler-edition">Annuler</button>`; be.classList.remove('cache'); }
+  else if (b.devisId) { const dv = Donnees.devis.find((x) => x.id === b.devisId); be.innerHTML = `<span>Commande à partir du devis ${dv ? numeroDevis(dv) : ''}</span><button class="btn petit" id="btn-annuler-edition">Annuler</button>`; be.classList.remove('cache'); }
   else be.classList.add('cache');
   $('#btn-enregistrer').textContent = b.id ? 'Enregistrer les modifications' : 'Enregistrer la commande';
   rendreRaccourcis(); rendreLignes(); rendreCatalogue();
 }
 $('#bandeau-edition').addEventListener('click', (e) => {
-  if (e.target.id === 'btn-annuler-edition') { brouillon = brouillonVide(); remplirFormulaire(); afficherVue('commandes'); }
+  if (e.target.id === 'btn-annuler-edition') { const retourDevis = !brouillon.id && brouillon.devisId; brouillon = brouillonVide(); remplirFormulaire(); afficherVue(retourDevis ? 'devis' : 'commandes'); }
 });
 
 $('#btn-vider').addEventListener('click', async () => {
@@ -633,8 +735,10 @@ $('#btn-enregistrer').addEventListener('click', async () => {
     else {
       c.id = nouvelId(); c.creeLe = new Date().toISOString(); c.modifieLe = c.creeLe;
       res = await Donnees.ajouterCommande(c);
+      const dv = c.devisId && Donnees.devis.find((x) => x.id === c.devisId);
+      if (dv) await Donnees.modifier('devis', { ...dv, statut: 'accepte', commandeNumero: res.numero }).catch(() => {});
     }
-    brouillon = brouillonVide(); remplirFormulaire();
+    brouillon = brouillonVide(); remplirFormulaire(); majRappels();
     ouvrirCommande(res.id, true);
   } catch (err) {
     toast("⚠️ Non enregistrée : " + err.message);
@@ -690,10 +794,11 @@ function rendreListe() {
   rendreFiltres();
   const liste = commandesFiltrees();
   let jour = null; let html = '';
+  const bientot = new Set(commandesBientot().map((x) => x.c.id));
   for (const c of liste) {
     if (c.retrait.date !== jour) { jour = c.retrait.date; html += `<h3 class="groupe-jour">${esc(jourLong(jour))}</h3>`; }
     const reste = resteAPayer(c);
-    html += `<article class="cmd carte ${c.statut}" data-id="${c.id}">
+    html += `<article class="cmd carte ${c.statut} ${bientot.has(c.id) ? 'bientot' : ''}" data-id="${c.id}">
       <div class="tete">
         <div><div class="client">${esc(c.client.nom)}</div><div style="font-size:13px;color:var(--doux)">n° ${c.numero}${c.client.tel ? ' · ' + esc(c.client.tel) : ''}</div></div>
         <div style="text-align:right"><div class="quand">${c.retrait.heure ? esc(c.retrait.heure.replace(':', 'h')) : 'Heure libre'}</div><span class="badge st-${c.statut}">${STATUTS[c.statut]}</span></div>
@@ -850,6 +955,7 @@ function imprimerBons(cmds) {
   $('#impression').innerHTML = cmds.map((c) => {
     const reste = resteAPayer(c);
     return `<div class="ticket">
+      <div class="entete"><b>${esc(Donnees.reglages.nom)}</b>${enteteBoutique() ? '\n' + esc(enteteBoutique()) : ''}</div>
       <h1>Bon de commande</h1>
       <div class="num">N° ${c.numero}</div>
       <div><b style="font-size:15px">${esc(c.client.nom)}</b>${c.client.tel ? '<br>Tél : ' + esc(c.client.tel) : ''}</div>
@@ -857,6 +963,7 @@ function imprimerBons(cmds) {
       <table style="width:100%">${c.lignes.map((l) => `<tr><td style="width:28px"><b>${l.qte}</b></td><td>${esc(l.nom)}${l.note ? `<br><i>${esc(l.note)}</i>` : ''}</td><td style="text-align:right;white-space:nowrap">${euros(l.prix * l.qte)}</td></tr>`).join('')}</table>
       ${c.note ? `<p><i>Note : ${esc(c.note)}</i></p>` : ''}
       <p style="text-align:right;font-size:15px"><b>Total : ${euros(totalCommande(c))}</b>${c.acompte && !c.payee ? `<br>Acompte : ${euros(c.acompte)}` : ''}<br><b>${reste ? 'Reste à payer : ' + euros(reste) : 'PAYÉE'}</b></p>
+      ${Donnees.reglages.piedBon ? `<p style="text-align:center;font-weight:600">${esc(Donnees.reglages.piedBon)}</p>` : ''}
       <p style="font-size:10px">Prise le ${new Date(c.creeLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}${c.vendeur ? ' par ' + esc(c.vendeur) : ''}</p>
     </div>`;
   }).join('');
@@ -880,10 +987,6 @@ function rendreAdmin() {
     <td><label class="case" style="min-height:0"><input type="checkbox" data-c="actif" ${a.actif === false ? '' : 'checked'}></label></td>
     <td><button class="btn petit rouge" data-suppr>Supprimer</button></td>
   </tr>`).join('');
-  const nbC = Donnees.commandes.length;
-  $('#info-stockage').textContent = Donnees.mode === 'serveur'
-    ? `Les données (${nbC} commandes) sont partagées par le serveur du magasin, qui en fait aussi une copie chaque jour. Une sauvegarde manuelle de temps en temps sur une clé USB reste conseillée.`
-    : `Mode « cet appareil » : les ${nbC} commandes sont enregistrées uniquement dans ce navigateur. Téléchargez une sauvegarde régulièrement, et lancez le serveur du magasin pour partager les commandes entre tablettes et PC.`;
 }
 $('#recherche-admin').addEventListener('input', rendreAdmin);
 $('#tbody-articles').addEventListener('change', async (e) => {
@@ -930,7 +1033,7 @@ $('#btn-reinit-articles').addEventListener('click', async () => {
   await Donnees.enregistrerArticles(Donnees.articlesDepart()); rendreAdmin(); toast("Articles d'origine remis");
 });
 $('#btn-export').addEventListener('click', () => {
-  const d = { version: 1, exporteLe: new Date().toISOString(), compteur: Donnees.compteur, articles: Donnees.articles, commandes: Donnees.commandes };
+  const d = { version: 2, exporteLe: new Date().toISOString(), compteur: Donnees.compteur, compteurDevis: Donnees.compteurDevis, reglages: Donnees.reglages, articles: Donnees.articles, commandes: Donnees.commandes, devis: Donnees.devis };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
   a.download = `sauvegarde-commandes-${aujourdHui()}.json`; a.click();
@@ -942,10 +1045,380 @@ $('#fichier-import').addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await fichier.text());
     if (!Array.isArray(d.commandes) || !Array.isArray(d.articles)) throw new Error('Ce fichier n\'est pas une sauvegarde valide');
-    if (!(await confirmer(`Restaurer cette sauvegarde (${d.commandes.length} commandes, ${d.articles.length} articles) ?\nLes données actuelles seront remplacées.`, 'Restaurer'))) return;
+    if (!(await confirmer(`Restaurer cette sauvegarde (${d.commandes.length} commandes, ${(d.devis || []).length} devis, ${d.articles.length} articles) ?\nLes données actuelles seront remplacées.`, 'Restaurer'))) return;
     await Donnees.restaurer(d); surChangementDistant(); toast('Sauvegarde restaurée');
   } catch (err) { toast('⚠️ ' + err.message); }
 });
+
+/* =========================================================
+   Réglages (infos de la boulangerie)
+   ========================================================= */
+function rendreReglages() {
+  const r = Donnees.reglages;
+  $$('#vue-reglages [data-r]').forEach((el) => { if (document.activeElement !== el) el.value = r[el.dataset.r] ?? ''; });
+  const nbC = Donnees.commandes.length, nbD = Donnees.devis.length;
+  $('#info-stockage').textContent = Donnees.mode === 'serveur'
+    ? `Les données (${nbC} commandes, ${nbD} devis) sont partagées par le serveur du magasin, qui en fait aussi une copie chaque jour. Une sauvegarde manuelle de temps en temps sur une clé USB reste conseillée.`
+    : `Mode « cet appareil » : les ${nbC} commandes et ${nbD} devis sont enregistrés uniquement dans ce navigateur. Téléchargez une sauvegarde régulièrement, et lancez le serveur du magasin pour partager les données entre tablettes et PC.`;
+}
+$('#vue-reglages').addEventListener('change', async (e) => {
+  const cle = e.target.dataset.r; if (!cle) return;
+  const r = { ...Donnees.reglages };
+  r[cle] = e.target.type === 'number' ? Number(e.target.value) || 0 : e.target.value.trim();
+  try { await Donnees.enregistrerReglages(r); toast('Réglage enregistré'); majRappels(); }
+  catch (err) { toast('⚠️ ' + err.message); }
+});
+
+// En-tête imprimé (bons et devis)
+function enteteBoutique() {
+  const r = Donnees.reglages;
+  return [r.adresse, r.telephone ? 'Tél : ' + r.telephone : '', r.email].filter(Boolean).join('\n');
+}
+
+/* =========================================================
+   Rappel des commandes à retirer bientôt
+   ========================================================= */
+let rappelsConnus = null;
+function commandesBientot() {
+  const maintenant = new Date();
+  const t = aujourdHui();
+  const delai = Number(Donnees.reglages.delaiRappel) || 60;
+  return Donnees.commandes
+    .filter((c) => c.retrait.date === t && c.retrait.heure && ['a_preparer', 'prete'].includes(c.statut))
+    .map((c) => {
+      const [h, m] = c.retrait.heure.split(':').map(Number);
+      const d = new Date(maintenant); d.setHours(h, m, 0, 0);
+      return { c, minutes: Math.round((d - maintenant) / 60000) };
+    })
+    .filter((x) => x.minutes <= delai)
+    .sort((a, b) => a.minutes - b.minutes);
+}
+function majRappels() {
+  if (!Donnees.reglages) return;
+  const liste = commandesBientot();
+  const zone = $('#rappel'); const badge = $('#badge-rappel');
+  badge.textContent = liste.length; badge.classList.toggle('cache', !liste.length);
+  if (!liste.length) zone.classList.add('cache');
+  else {
+    zone.innerHTML = `<span class="titre">⏰ À retirer bientôt :</span>` + liste.map(({ c, minutes }) => {
+      const quand = minutes < 0 ? `en retard de ${-minutes} min` : minutes === 0 ? 'maintenant' : `dans ${minutes} min`;
+      return `<button data-id="${c.id}" class="${minutes < 0 ? 'retard' : ''}"><b>${esc(c.retrait.heure.replace(':', 'h'))}</b> · ${esc(c.client.nom)} · ${c.statut === 'prete' ? '✔ prête' : '⚠️ à préparer'} · ${quand}</button>`;
+    }).join('');
+    zone.classList.remove('cache');
+  }
+  const ids = new Set(liste.map((x) => x.c.id));
+  if (rappelsConnus) {
+    const nouvelles = liste.filter((x) => !rappelsConnus.has(x.c.id));
+    if (nouvelles.length) toast(`⏰ ${nouvelles.map((x) => `${x.c.client.nom} (${x.c.retrait.heure.replace(':', 'h')})`).join(', ')} : retrait bientôt`);
+  }
+  rappelsConnus = ids;
+}
+$('#rappel').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) ouvrirCommande(b.dataset.id); });
+setInterval(majRappels, 30000);
+
+/* =========================================================
+   Devis
+   ========================================================= */
+const STATUTS_DEVIS = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé' };
+let filtreDevis = 'en_cours';
+let devisEnCours = null, devisModifie = false;
+
+const numeroDevis = (d) => d.numero ? `D${(d.creeLe || '').slice(0, 4)}-${String(d.numero).padStart(3, '0')}` : 'Nouveau devis';
+
+function calculDevis(d) {
+  const remise = (Number(d.remise) || 0) / 100;
+  const parTaux = {};
+  let brutTTC = 0, ttc = 0;
+  for (const l of d.lignes) {
+    const lt = (Number(l.prix) || 0) * (Number(l.qte) || 0);
+    brutTTC += lt;
+    const net = lt * (1 - remise);
+    ttc += net;
+    const t = Number(l.tva) || 0;
+    parTaux[t] = (parTaux[t] || 0) + net;
+  }
+  const tva = Object.entries(parTaux).sort((a, b) => a[0] - b[0]).map(([t, montant]) => {
+    const ht = montant / (1 + t / 100);
+    return { taux: Number(t), ht, tva: montant - ht };
+  });
+  const ht = tva.reduce((s, x) => s + x.ht, 0);
+  ttc = arrondi(ttc);
+  return { brutTTC: arrondi(brutTTC), remiseMontant: arrondi(brutTTC - ttc), ht: arrondi(ht), tva, ttc, acompte: arrondi(ttc * (Number(d.acomptePct) || 0) / 100) };
+}
+
+function devisVide() {
+  const r = Donnees.reglages;
+  return {
+    id: null, statut: 'brouillon', client: { nom: '', societe: '', tel: '', email: '', adresse: '' },
+    objet: '', dateEvenement: '', heure: '', validite: plusJours(aujourdHui(), Number(r.validiteDevis) || 30),
+    lignes: [], remise: 0, acomptePct: Number(r.acompteDevis) || 0, conditions: r.conditionsDevis || '', note: '',
+  };
+}
+
+function rendreDevis() {
+  if (devisEnCours) return;
+  $('#devis-liste-zone').classList.remove('cache'); $('#devis-edition').classList.add('cache');
+  const F = { en_cours: 'En cours', brouillon: 'Brouillons', envoye: 'Envoyés', accepte: 'Acceptés', refuse: 'Refusés', tous: 'Tous' };
+  $('#filtres-devis').innerHTML = Object.entries(F).map(([k, v]) => `<button class="puce ${k === filtreDevis ? 'actif' : ''}" data-k="${k}">${v}</button>`).join('');
+  const q = sansAccent($('#recherche-devis').value.trim());
+  const liste = Donnees.devis.filter((d) => {
+    if (filtreDevis === 'en_cours' && !['brouillon', 'envoye'].includes(d.statut)) return false;
+    if (!['en_cours', 'tous'].includes(filtreDevis) && d.statut !== filtreDevis) return false;
+    if (q && !sansAccent([numeroDevis(d), d.client.nom, d.client.societe, d.client.tel, d.objet, ...d.lignes.map((l) => l.designation)].join(' ')).includes(q)) return false;
+    return true;
+  }).sort((a, b) => (b.creeLe || '').localeCompare(a.creeLe || ''));
+  const t = aujourdHui();
+  $('#liste-devis').innerHTML = liste.length ? liste.map((d) => {
+    const c = calculDevis(d);
+    const expire = d.statut === 'envoye' && d.validite && d.validite < t;
+    return `<article class="cmd carte" data-id="${d.id}">
+      <div class="tete">
+        <div><div class="client">${esc(d.client.nom || '(sans nom)')}${d.client.societe ? ' – ' + esc(d.client.societe) : ''}</div>
+        <div style="font-size:13px;color:var(--doux)">${numeroDevis(d)} · fait le ${new Date(d.creeLe).toLocaleDateString('fr-FR')}</div></div>
+        <span class="badge st-${d.statut}">${STATUTS_DEVIS[d.statut]}</span>
+      </div>
+      ${d.objet ? `<div style="font-weight:650">${esc(d.objet)}</div>` : ''}
+      <div class="resume">${d.dateEvenement ? '📅 ' + esc(jourLong(d.dateEvenement)) + ' · ' : ''}${d.lignes.length} ligne${d.lignes.length > 1 ? 's' : ''}</div>
+      <div class="bas"><div class="argent">Total <b>${euros(c.ttc)}</b> TTC</div>
+        ${expire ? '<span class="reste">Validité dépassée</span>' : d.commandeNumero ? `<span class="paye">→ commande n° ${d.commandeNumero}</span>` : ''}</div>
+    </article>`;
+  }).join('') : '<div class="vide" style="grid-column:1/-1">Aucun devis. Touchez « Nouveau devis » pour en créer un.</div>';
+}
+$('#filtres-devis').addEventListener('click', (e) => { const b = e.target.closest('.puce'); if (!b) return; filtreDevis = b.dataset.k; rendreDevis(); });
+$('#recherche-devis').addEventListener('input', rendreDevis);
+$('#btn-nouveau-devis').addEventListener('click', () => ouvrirDevis(devisVide()));
+$('#liste-devis').addEventListener('click', (e) => {
+  const c = e.target.closest('.cmd'); if (!c) return;
+  ouvrirDevis(JSON.parse(JSON.stringify(Donnees.devis.find((d) => d.id === c.dataset.id))));
+});
+
+function ouvrirDevis(d) {
+  devisEnCours = d; devisModifie = false;
+  d.lignes.forEach((l) => { l.cle = l.cle || nouvelId(); });
+  $('#devis-liste-zone').classList.add('cache');
+  const z = $('#devis-edition'); z.classList.remove('cache');
+  const ch = (chemin, label, attrs = '') => `<label class="champ">${label}<input data-d="${chemin}" value="${esc(chemin.split('.').reduce((o, k) => o[k], d))}" ${attrs}></label>`;
+  z.innerHTML = `
+    <div class="ligne-outils">
+      <button class="btn" data-a="retour">← Liste des devis</button>
+      <h2 style="margin:0 8px;font-size:20px" id="dv-titre">${numeroDevis(d)}</h2>
+      <div class="puces" id="dv-statut"></div>
+      <span style="flex:1"></span>
+      <button class="btn" data-a="imprimer">🖨️ Imprimer / PDF</button>
+      <button class="btn vert" data-a="commande">→ Transformer en commande</button>
+      <button class="btn prim" data-a="enregistrer">Enregistrer</button>
+    </div>
+    <div class="grille-devis" style="margin-bottom:12px">
+      <div class="carte" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+        <h3 style="margin:0">Client</h3>
+        <div class="grille2">${ch('client.nom', 'Nom', 'placeholder="Nom du client"')}${ch('client.societe', 'Société / association')}</div>
+        <div class="grille2">${ch('client.tel', 'Téléphone', 'type="tel"')}${ch('client.email', 'E-mail', 'type="email"')}</div>
+        <label class="champ">Adresse<textarea data-d="client.adresse" rows="2">${esc(d.client.adresse)}</textarea></label>
+      </div>
+      <div class="carte" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+        <h3 style="margin:0">Prestation</h3>
+        ${ch('objet', 'Objet', 'placeholder="Ex : Mariage 120 personnes, buffet d\'entreprise…"')}
+        <div class="grille2">${ch('dateEvenement', "Date de l'événement / du retrait", 'type="date"')}${ch('heure', 'Heure', 'type="time" step="300"')}</div>
+        ${ch('validite', 'Devis valable jusqu\'au', 'type="date"')}
+      </div>
+    </div>
+    <div class="carte" style="padding:12px;overflow-x:auto">
+      <table class="tab-devis">
+        <thead><tr><th>Désignation</th><th class="num" style="width:90px">Qté</th><th class="num" style="width:120px">P.U. TTC (€)</th><th class="num" style="width:90px">TVA %</th><th class="num" style="width:110px">Total TTC</th><th style="width:50px"></th></tr></thead>
+        <tbody id="dv-lignes"></tbody>
+      </table>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <div class="ajout-devis" style="flex:1;min-width:240px">
+          <input class="saisie" id="dv-recherche" type="search" placeholder="＋ Ajouter un article du catalogue (tapez : pogne, plateau, tarte…)" autocomplete="off">
+          <div class="menu cache" id="dv-menu"></div>
+        </div>
+        <button class="btn" data-a="ligne-libre">＋ Ligne libre</button>
+      </div>
+    </div>
+    <div class="grille-devis" style="margin-top:12px;align-items:start">
+      <div class="carte" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+        <div class="grille2">${ch('remise', 'Remise (%)', 'type="number" min="0" max="100" step="0.5" inputmode="decimal"')}${ch('acomptePct', 'Acompte demandé (%)', 'type="number" min="0" max="100" step="5" inputmode="decimal"')}</div>
+        <label class="champ">Remarque (imprimée)<textarea data-d="note" rows="2" placeholder="Ex : livraison comprise, pièce montée de 80 choux…">${esc(d.note)}</textarea></label>
+        <label class="champ">Conditions (imprimées)<textarea data-d="conditions" rows="3">${esc(d.conditions)}</textarea></label>
+      </div>
+      <div class="carte" style="padding:12px" id="dv-totaux"></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      ${d.id ? '<button class="btn rouge" data-a="supprimer">Supprimer le devis</button><button class="btn" data-a="dupliquer">Dupliquer</button>' : ''}
+    </div>`;
+  rendreStatutDevis(); rendreLignesDevis();
+  window.scrollTo(0, 0);
+}
+
+function rendreStatutDevis() {
+  $('#dv-statut').innerHTML = Object.entries(STATUTS_DEVIS).map(([k, v]) => `<button class="puce ${k === devisEnCours.statut ? 'actif' : ''}" data-st="${k}">${v}</button>`).join('');
+}
+
+function rendreLignesDevis() {
+  const d = devisEnCours;
+  $('#dv-lignes').innerHTML = d.lignes.length ? d.lignes.map((l) => `<tr data-cle="${l.cle}">
+    <td><input data-l="designation" value="${esc(l.designation)}" placeholder="Désignation"></td>
+    <td><input data-l="qte" type="number" inputmode="decimal" min="0" step="1" value="${l.qte}" style="text-align:right"></td>
+    <td><input data-l="prix" type="number" inputmode="decimal" min="0" step="0.01" value="${l.prix}" style="text-align:right"></td>
+    <td><select data-l="tva">${[5.5, 10, 20, 2.1, 0].map((t) => `<option ${Number(l.tva) === t ? 'selected' : ''} value="${t}">${t}</option>`).join('')}</select></td>
+    <td class="num" data-tot>${euros(l.prix * l.qte)}</td>
+    <td><button class="btn petit rouge" data-suppr title="Retirer" style="min-width:40px">✕</button></td>
+  </tr>`).join('') : '<tr><td colspan="6" class="vide" style="padding:16px">Ajoutez des articles du catalogue ou des lignes libres ci-dessous.</td></tr>';
+  rendreTotauxDevis();
+}
+
+function rendreTotauxDevis() {
+  const c = calculDevis(devisEnCours);
+  $('#dv-totaux').innerHTML = `<div class="totaux" style="border:0;padding:0">
+    ${c.remiseMontant ? `<div class="l"><span>Total avant remise</span><span>${euros(c.brutTTC)}</span></div><div class="l"><span>Remise ${devisEnCours.remise} %</span><span>− ${euros(c.remiseMontant)}</span></div>` : ''}
+    <div class="l"><span>Total HT</span><span>${euros(c.ht)}</span></div>
+    ${c.tva.map((x) => `<div class="l" style="color:var(--doux)"><span>TVA ${String(x.taux).replace('.', ',')} %</span><span>${euros(x.tva)}</span></div>`).join('')}
+    <div class="l grand"><span>Total TTC</span><span>${euros(c.ttc)}</span></div>
+    ${c.acompte ? `<div class="l"><span>Acompte demandé (${devisEnCours.acomptePct} %)</span><b>${euros(c.acompte)}</b></div>` : ''}
+  </div>`;
+}
+
+const zoneDevis = $('#devis-edition');
+zoneDevis.addEventListener('input', (e) => {
+  const d = devisEnCours; if (!d) return;
+  const el = e.target;
+  if (el.dataset.d) {
+    const ch = el.dataset.d.split('.'); const cible = ch.length > 1 ? d[ch[0]] : d;
+    cible[ch[ch.length - 1]] = el.type === 'number' ? Number(el.value) || 0 : el.value;
+    devisModifie = true;
+    if (['remise', 'acomptePct'].includes(el.dataset.d)) rendreTotauxDevis();
+  }
+  if (el.dataset.l) {
+    const tr = el.closest('tr'); const l = d.lignes.find((x) => x.cle === tr.dataset.cle);
+    l[el.dataset.l] = el.dataset.l === 'designation' ? el.value : Number(el.value) || 0;
+    devisModifie = true;
+    $('[data-tot]', tr).textContent = euros(l.prix * l.qte);
+    rendreTotauxDevis();
+  }
+  if (el.id === 'dv-recherche') menuArticlesDevis();
+});
+zoneDevis.addEventListener('change', (e) => { if (e.target.dataset.l === 'tva') { e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
+
+function menuArticlesDevis() {
+  const q = sansAccent($('#dv-recherche').value.trim()); const menu = $('#dv-menu');
+  if (!q) return menu.classList.add('cache');
+  const res = articlesActifs().filter((a) => sansAccent(a.nom).includes(q)).slice(0, 12);
+  menu.innerHTML = res.length ? res.map((a) => `<button data-art="${esc(a.id)}"><span>${esc(a.nom)} <small style="color:var(--doux)">${esc(nomRayon(a.rayon))}</small></span><span>${a.prix ? euros(a.prix) : 'prix libre'}</span></button>`).join('')
+    : `<button data-libre="1">Aucun article – créer la ligne « ${esc($('#dv-recherche').value.trim())} »</button>`;
+  menu.classList.remove('cache');
+}
+
+zoneDevis.addEventListener('click', async (e) => {
+  const d = devisEnCours; if (!d) return;
+  const art = e.target.closest('[data-art]');
+  if (art) {
+    const a = Donnees.articles.find((x) => x.id === art.dataset.art);
+    d.lignes.push({ cle: nouvelId(), articleId: a.id, designation: a.nom, rayon: a.rayon, qte: 1, prix: a.prix, tva: a.tva });
+    $('#dv-recherche').value = ''; $('#dv-menu').classList.add('cache'); devisModifie = true; rendreLignesDevis();
+    return;
+  }
+  if (e.target.closest('[data-libre]')) {
+    d.lignes.push({ cle: nouvelId(), articleId: null, designation: $('#dv-recherche').value.trim(), rayon: 'DIVERS', qte: 1, prix: 0, tva: 5.5 });
+    $('#dv-recherche').value = ''; $('#dv-menu').classList.add('cache'); devisModifie = true; rendreLignesDevis();
+    return;
+  }
+  if (e.target.closest('[data-suppr]')) {
+    d.lignes = d.lignes.filter((l) => l.cle !== e.target.closest('tr').dataset.cle); devisModifie = true; rendreLignesDevis(); return;
+  }
+  const st = e.target.closest('[data-st]');
+  if (st) { d.statut = st.dataset.st; devisModifie = true; rendreStatutDevis(); return; }
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  if (a === 'ligne-libre') {
+    d.lignes.push({ cle: nouvelId(), articleId: null, designation: '', rayon: 'DIVERS', qte: 1, prix: 0, tva: 5.5 });
+    devisModifie = true; rendreLignesDevis(); $('#dv-lignes tr:last-child input').focus();
+  }
+  if (a === 'retour') {
+    if (devisModifie && !(await confirmer('Quitter sans enregistrer les modifications du devis ?', 'Quitter'))) return;
+    devisEnCours = null; rendreDevis();
+  }
+  if (a === 'enregistrer') { if (await enregistrerDevis()) toast('Devis enregistré'); }
+  if (a === 'imprimer') { if (await enregistrerDevis()) imprimerDevis(devisEnCours); }
+  if (a === 'dupliquer') {
+    if (devisModifie && !(await enregistrerDevis())) return;
+    const copie = JSON.parse(JSON.stringify(d));
+    Object.assign(copie, { id: null, numero: null, creeLe: null, statut: 'brouillon', commandeNumero: null, validite: plusJours(aujourdHui(), Number(Donnees.reglages.validiteDevis) || 30) });
+    ouvrirDevis(copie); devisModifie = true; toast('Copie créée – pensez à enregistrer');
+  }
+  if (a === 'supprimer') {
+    if (!(await confirmer(`Supprimer définitivement le devis ${numeroDevis(d)} ?`, 'Supprimer'))) return;
+    await Donnees.supprimer('devis', d.id); devisEnCours = null; rendreDevis(); toast('Devis supprimé');
+  }
+  if (a === 'commande') transformerEnCommande();
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.ajout-devis')) $('#dv-menu')?.classList.add('cache'); });
+
+async function enregistrerDevis() {
+  const d = devisEnCours;
+  if (!d.client.nom.trim() && !d.client.societe.trim()) { toast('Indiquez le nom du client'); $('[data-d="client.nom"]').focus(); return false; }
+  if (!d.lignes.length) { toast('Ajoutez au moins une ligne'); return false; }
+  if (d.id && !devisModifie) return true;
+  try {
+    const c = JSON.parse(JSON.stringify(d));
+    let res;
+    if (c.id) res = await Donnees.modifier('devis', c);
+    else { c.id = nouvelId(); c.creeLe = new Date().toISOString(); c.modifieLe = c.creeLe; res = await Donnees.ajouter('devis', c); }
+    const avaitId = !!d.id;
+    devisEnCours = JSON.parse(JSON.stringify(res)); devisModifie = false;
+    if (!avaitId) ouvrirDevis(devisEnCours); else $('#dv-titre').textContent = numeroDevis(res);
+    return true;
+  } catch (err) { toast('⚠️ Non enregistré : ' + err.message); return false; }
+}
+
+async function transformerEnCommande() {
+  const d = devisEnCours;
+  if (d.commandeNumero && !(await confirmer(`Ce devis a déjà donné la commande n° ${d.commandeNumero}. En créer une autre ?`, 'Oui'))) return;
+  if (!(await enregistrerDevis())) return;
+  const remise = (Number(d.remise) || 0) / 100;
+  brouillon = brouillonVide();
+  brouillon.devisId = d.id;
+  brouillon.client = { nom: d.client.nom || d.client.societe, tel: d.client.tel };
+  if (d.dateEvenement) brouillon.retrait.date = d.dateEvenement;
+  brouillon.retrait.heure = d.heure || '';
+  brouillon.note = [`Devis ${numeroDevis(d)}`, d.objet, d.note].filter(Boolean).join(' – ');
+  brouillon.lignes = d.lignes.filter((l) => l.qte > 0).map((l) => ({
+    cle: nouvelId(), articleId: l.articleId || 'devis-' + l.cle, nom: l.designation || 'Article', rayon: l.rayon || 'DIVERS',
+    prix: arrondi(l.prix * (1 - remise)), tva: l.tva, qte: l.qte, note: '',
+  }));
+  devisEnCours = null;
+  remplirFormulaire(); afficherVue('nouvelle');
+  toast('Vérifiez la date, l\'acompte, puis enregistrez la commande');
+}
+
+function imprimerDevis(d) {
+  const r = Donnees.reglages; const c = calculDevis(d);
+  const remise = Number(d.remise) || 0;
+  $('#impression').innerHTML = `<div class="a4">
+    <div class="haut">
+      <div><b style="font-size:18px">${esc(r.nom)}</b><div style="white-space:pre-line">${esc(enteteBoutique())}</div>
+        ${r.siret ? `<div>SIRET : ${esc(r.siret)}</div>` : ''}${r.tvaIntra ? `<div>N° TVA : ${esc(r.tvaIntra)}</div>` : ''}</div>
+      <div class="boite"><b>${esc(d.client.societe || d.client.nom)}</b>${d.client.societe && d.client.nom ? '\n' + esc(d.client.nom) : ''}${d.client.adresse ? '\n' + esc(d.client.adresse) : ''}${d.client.tel ? '\nTél : ' + esc(d.client.tel) : ''}${d.client.email ? '\n' + esc(d.client.email) : ''}</div>
+    </div>
+    <h1>DEVIS n° ${numeroDevis(d)}</h1>
+    <div>Date : ${new Date(d.creeLe).toLocaleDateString('fr-FR')}${d.validite ? ` · Valable jusqu'au ${new Date(d.validite + 'T12:00').toLocaleDateString('fr-FR')}` : ''}</div>
+    ${d.objet ? `<div style="margin-top:6px"><b>Objet :</b> ${esc(d.objet)}</div>` : ''}
+    ${d.dateEvenement ? `<div><b>Date prévue :</b> ${esc(jourLong(d.dateEvenement).replace(/^(Aujourd'hui|Demain) – /, ''))}${d.heure ? ' à ' + esc(d.heure.replace(':', 'h')) : ''}</div>` : ''}
+    <table>
+      <thead><tr><th style="text-align:left">Désignation</th><th style="text-align:right">Qté</th><th style="text-align:right">P.U. HT</th><th style="text-align:right">TVA</th><th style="text-align:right">Total HT</th><th style="text-align:right">Total TTC</th></tr></thead>
+      <tbody>${d.lignes.map((l) => { const pht = l.prix / (1 + l.tva / 100); return `<tr><td>${esc(l.designation)}</td><td style="text-align:right">${l.qte}</td><td style="text-align:right">${euros(pht)}</td><td style="text-align:right">${String(l.tva).replace('.', ',')} %</td><td style="text-align:right">${euros(pht * l.qte)}</td><td style="text-align:right">${euros(l.prix * l.qte)}</td></tr>`; }).join('')}</tbody>
+    </table>
+    <table class="totx"><tbody>
+      ${remise ? `<tr><td>Total TTC avant remise</td><td style="text-align:right">${euros(c.brutTTC)}</td></tr><tr><td>Remise ${remise} %</td><td style="text-align:right">− ${euros(c.remiseMontant)}</td></tr>` : ''}
+      <tr><td>Total HT</td><td style="text-align:right">${euros(c.ht)}</td></tr>
+      ${c.tva.map((x) => `<tr><td>TVA ${String(x.taux).replace('.', ',')} %</td><td style="text-align:right">${euros(x.tva)}</td></tr>`).join('')}
+      <tr><td><b style="font-size:14px">Total TTC</b></td><td style="text-align:right"><b style="font-size:14px">${euros(c.ttc)}</b></td></tr>
+      ${c.acompte ? `<tr><td>Acompte à la commande (${d.acomptePct} %)</td><td style="text-align:right"><b>${euros(c.acompte)}</b></td></tr>` : ''}
+    </tbody></table>
+    ${d.note ? `<p><b>Remarque :</b> ${esc(d.note)}</p>` : ''}
+    ${d.conditions ? `<p style="font-size:10.5px;white-space:pre-line"><b>Conditions :</b> ${esc(d.conditions)}</p>` : ''}
+    <div class="signature"><div>Date et signature du client,<br>précédées de la mention « Bon pour accord »</div><div>${esc(r.nom)}</div></div>
+  </div>`;
+  window.print();
+}
 
 /* =========================================================
    Petites fenêtres (confirmation, prix, texte)
@@ -1015,6 +1488,7 @@ function demanderTexte(titre, valeur, aide) {
   majSynchro(true);
   brouillon = brouillonVide();
   remplirFormulaire();
+  majRappels();
 })();
 </script>
 </body>

@@ -20,7 +20,7 @@ const SAUVEGARDES = path.join(DOSSIER, 'sauvegardes');
 
 fs.mkdirSync(SAUVEGARDES, { recursive: true });
 
-let etat = { rev: 0, compteur: 0, articles: null, commandes: [] };
+let etat = { rev: 0, compteur: 0, compteurDevis: 0, articles: null, reglages: null, commandes: [], devis: [] };
 if (fs.existsSync(FICHIER)) {
   etat = { ...etat, ...JSON.parse(fs.readFileSync(FICHIER, 'utf8')) };
 }
@@ -72,38 +72,48 @@ const serveur = http.createServer(async (req, res) => {
       if (rev !== null && Number(rev) === etat.rev) return json(res, 200, { inchange: true, rev: etat.rev });
       return json(res, 200, etat);
     }
-    if (p === '/api/commandes' && req.method === 'POST') {
-      const c = await lireCorps(req);
-      c.numero = ++etat.compteur;
-      etat.commandes.push(c);
-      enregistrer();
-      return json(res, 200, { commande: c, rev: etat.rev });
+    // Commandes et devis : même fonctionnement, chacun avec sa propre numérotation.
+    const mc = p.match(/^\/api\/(commandes|devis)(?:\/([\w-]+))?$/);
+    if (mc) {
+      const [, coll, id] = mc;
+      const cleCompteur = coll === 'devis' ? 'compteurDevis' : 'compteur';
+      if (!Array.isArray(etat[coll])) etat[coll] = [];
+      if (!id && req.method === 'POST') {
+        const c = await lireCorps(req);
+        c.numero = ++etat[cleCompteur];
+        etat[coll].push(c);
+        enregistrer();
+        return json(res, 200, { element: c, rev: etat.rev });
+      }
+      if (id && req.method === 'PUT') {
+        const c = await lireCorps(req);
+        const i = etat[coll].findIndex((x) => x.id === id);
+        if (i < 0) return json(res, 404, { erreur: 'Introuvable (supprimé sur un autre appareil ?)' });
+        etat[coll][i] = c;
+        enregistrer();
+        return json(res, 200, { element: c, rev: etat.rev });
+      }
+      if (id && req.method === 'DELETE') {
+        etat[coll] = etat[coll].filter((x) => x.id !== id);
+        enregistrer();
+        return json(res, 200, { rev: etat.rev });
+      }
     }
-    const m = p.match(/^\/api\/commandes\/([\w-]+)$/);
-    if (m && req.method === 'PUT') {
-      const c = await lireCorps(req);
-      const i = etat.commandes.findIndex((x) => x.id === m[1]);
-      if (i < 0) return json(res, 404, { erreur: 'Commande introuvable' });
-      etat.commandes[i] = c;
-      enregistrer();
-      return json(res, 200, { commande: c, rev: etat.rev });
-    }
-    if (m && req.method === 'DELETE') {
-      etat.commandes = etat.commandes.filter((x) => x.id !== m[1]);
-      enregistrer();
-      return json(res, 200, { rev: etat.rev });
-    }
-    if (p === '/api/articles' && req.method === 'PUT') {
-      const { articles } = await lireCorps(req);
-      etat.articles = articles;
+    if ((p === '/api/articles' || p === '/api/reglages') && req.method === 'PUT') {
+      const cle = p.slice(5);
+      etat[cle] = (await lireCorps(req))[cle];
       enregistrer();
       return json(res, 200, { rev: etat.rev });
     }
     if (p === '/api/restaurer' && req.method === 'PUT') {
       const d = await lireCorps(req);
+      const maxNum = (l) => Math.max(0, ...l.map((c) => c.numero || 0));
       etat.articles = d.articles || etat.articles;
+      etat.reglages = d.reglages || etat.reglages;
       etat.commandes = d.commandes || [];
-      etat.compteur = Math.max(d.compteur || 0, ...etat.commandes.map((c) => c.numero || 0), 0);
+      etat.devis = d.devis || [];
+      etat.compteur = Math.max(d.compteur || 0, maxNum(etat.commandes));
+      etat.compteurDevis = Math.max(d.compteurDevis || 0, maxNum(etat.devis));
       enregistrer();
       return json(res, 200, { rev: etat.rev });
     }

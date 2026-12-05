@@ -12,7 +12,15 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
   recherche par nom, téléphone, n° ou article. Modifier, refaire la même commande, imprimer le bon.
 - **Production** : total à préparer par article et par rubrique pour un jour, avec les précisions. Impression
   du récap et de tous les bons du jour.
-- **Articles** : modifier nom, prix, rubrique, TVA, masquer/ajouter un article. Sauvegarde / restauration.
+- **Devis** : client (nom, société, adresse…), objet, date de l'événement, lignes du catalogue ou lignes libres,
+  remise, acompte demandé, détail HT / TVA / TTC, statut (brouillon, envoyé, accepté, refusé). Impression A4
+  (ou « Enregistrer en PDF » depuis la fenêtre d'impression) avec zone « Bon pour accord ». Un devis accepté se
+  transforme en commande en un geste.
+- **Rappel** : un bandeau en haut de l'écran signale les commandes du jour à retirer dans l'heure (délai réglable)
+  ou en retard, avec le nombre sur l'onglet « Commandes ».
+- **Articles** : modifier nom, prix, rubrique, TVA, masquer/ajouter un article.
+- **Réglages** : nom, adresse, téléphone, SIRET… de la boulangerie (imprimés sur les bons et les devis),
+  délai du rappel, conditions des devis. Sauvegarde / restauration.
 
 ## Utilisation
 ### Pour partager les commandes entre tablettes et PC (recommandé)
