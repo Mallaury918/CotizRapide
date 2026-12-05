@@ -91,6 +91,10 @@ textarea{resize:vertical}
 #suggestions-clients{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:240px;overflow:auto}
 #suggestions-clients button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-bottom:1px solid var(--fond)}
 #suggestions-clients button:hover{background:var(--fond)}
+.choix-mode{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.choix-mode button{min-height:50px;border-radius:12px;border:2px solid var(--bord);background:#fff;font-weight:700;font-size:15px}
+.choix-mode button.actif{border-color:var(--brun);background:var(--brun);color:#fff}
+.badge.livr{background:#e8e0f7;color:#4b2f86}
 #c-info-client{background:#fff8ec;border:1px solid #f0d9b5;border-radius:10px;padding:8px 10px;font-size:14px;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .bandeau-edition{background:#fdecd6;color:#8a4a06;border-radius:10px;padding:8px 10px;font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 
@@ -228,8 +232,13 @@ td.num,th.num{text-align:right;white-space:nowrap}
           <div id="suggestions-clients" class="cache"></div>
         </div>
         <div id="c-info-client" class="cache"></div>
+        <div class="choix-mode" id="c-mode">
+          <button type="button" data-mode="retrait">🏪 Retrait sur place</button>
+          <button type="button" data-mode="livraison">🚚 Livraison</button>
+        </div>
+        <label class="champ cache" id="c-zone-adresse">Adresse de livraison<textarea id="c-adresse" rows="2" placeholder="N°, rue, code postal, ville – étage, digicode…"></textarea></label>
         <div class="grille2">
-          <label class="champ">Date de retrait<input id="c-date" type="date"></label>
+          <label class="champ"><span id="c-label-date">Date de retrait</span><input id="c-date" type="date"></label>
           <label class="champ">Heure<input id="c-heure" type="time" step="300"></label>
         </div>
         <div class="raccourcis" id="raccourcis-date"></div>
@@ -264,6 +273,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     </div>
     <div class="ligne-outils">
       <div class="puces" id="filtres-statut"></div>
+      <div class="puces" id="filtres-mode"></div>
       <input class="saisie" id="recherche-cmd" type="search" placeholder="🔎 Nom, téléphone, n° ou article" style="flex:1;min-width:200px">
     </div>
     <div class="liste-cmd" id="liste-cmd"></div>
@@ -403,6 +413,8 @@ function toast(msg) {
   minuteurToast = setTimeout(() => t.classList.add('cache'), 2600);
 }
 
+const estLivraison = (c) => c.mode === 'livraison';
+const libelleStatut = (c, st = c.statut) => st === 'retiree' && estLivraison(c) ? 'Livrée' : STATUTS[st];
 const STATUTS = {
   a_preparer: 'À préparer',
   prete: 'Prête',
@@ -585,7 +597,7 @@ let brouillon = null;     // commande en cours de saisie
 let rayonActif = 'TOUS';
 
 function brouillonVide() {
-  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: localStorage.getItem('boulangerie-vendeur') || '', statut: 'a_preparer' };
+  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: localStorage.getItem('boulangerie-vendeur') || '', statut: 'a_preparer' };
 }
 
 const articlesActifs = () => Donnees.articles.filter((a) => a.actif !== false);
@@ -677,6 +689,24 @@ lierChamp('#c-nom', (el) => { brouillon.client.nom = el.value; delete brouillon.
 lierChamp('#c-tel', (el) => { brouillon.client.tel = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-date', (el) => { brouillon.retrait.date = el.value; rendreRaccourcis(); });
 lierChamp('#c-heure', (el) => { brouillon.retrait.heure = el.value; });
+lierChamp('#c-adresse', (el) => { brouillon.livraison = { adresse: el.value }; });
+$('#c-mode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  brouillon.mode = b.dataset.mode;
+  if (!brouillon.livraison) brouillon.livraison = { adresse: '' };
+  if (brouillon.mode === 'livraison' && !brouillon.livraison.adresse) {
+    const cl = trouverClient(brouillon.client);
+    if (cl && cl.adresse) { brouillon.livraison.adresse = cl.adresse; $('#c-adresse').value = cl.adresse; }
+  }
+  majMode();
+  if (brouillon.mode === 'livraison' && !brouillon.livraison.adresse) $('#c-adresse').focus();
+});
+function majMode() {
+  const livr = brouillon.mode === 'livraison';
+  $$('#c-mode [data-mode]').forEach((x) => x.classList.toggle('actif', x.dataset.mode === (brouillon.mode || 'retrait')));
+  $('#c-zone-adresse').classList.toggle('cache', !livr);
+  $('#c-label-date').textContent = livr ? 'Date de livraison' : 'Date de retrait';
+}
 lierChamp('#c-note', (el) => { brouillon.note = el.value; });
 lierChamp('#c-acompte', (el) => { brouillon.acompte = arrondi(el.value); });
 lierChamp('#c-vendeur', (el) => { brouillon.vendeur = el.value; localStorage.setItem('boulangerie-vendeur', el.value); });
@@ -724,6 +754,7 @@ function remplirFormulaire() {
   const b = brouillon;
   $('#c-nom').value = b.client.nom; $('#c-tel').value = b.client.tel;
   $('#c-date').value = b.retrait.date; $('#c-heure').value = b.retrait.heure;
+  b.mode = b.mode || 'retrait'; b.livraison = b.livraison || { adresse: '' }; $('#c-adresse').value = b.livraison.adresse || ''; majMode();
   $('#c-note').value = b.note; $('#c-acompte').value = b.acompte || '';
   $('#c-payee').checked = !!b.payee; $('#c-vendeur').value = b.vendeur || '';
   const be = $('#bandeau-edition');
@@ -746,12 +777,14 @@ $('#btn-enregistrer').addEventListener('click', async () => {
   const b = brouillon;
   if (!b.client.nom.trim()) { toast('Indiquez le nom du client'); $('#c-nom').focus(); return; }
   if (!b.retrait.date) { toast('Indiquez la date de retrait'); $('#c-date').focus(); return; }
+  if (b.mode === 'livraison' && !(b.livraison?.adresse || '').trim()) { toast("Indiquez l'adresse de livraison"); $('#c-adresse').focus(); return; }
   if (!b.lignes.length) { toast('Ajoutez au moins un article'); return; }
   const bouton = $('#btn-enregistrer'); bouton.disabled = true;
   try {
     const c = JSON.parse(JSON.stringify(b));
     c.client.nom = c.client.nom.trim(); c.client.tel = c.client.tel.trim();
-    try { c.client.id = await lierClient(c.client); } catch (err) { /* la commande passe avant la fiche client */ }
+    if (c.mode !== 'livraison') c.livraison = { adresse: '' }; else c.livraison.adresse = c.livraison.adresse.trim();
+    try { c.client.id = await lierClient(c.mode === 'livraison' ? { ...c.client, adresse: c.livraison.adresse } : c.client); } catch (err) { /* la commande passe avant la fiche client */ }
     let res;
     if (c.id) res = await Donnees.modifierCommande(c);
     else {
@@ -770,16 +803,18 @@ $('#btn-enregistrer').addEventListener('click', async () => {
 /* =========================================================
    Liste des commandes
    ========================================================= */
-let filtrePeriode = 'aujourdhui', filtreStatut = 'en_cours';
+let filtrePeriode = 'aujourdhui', filtreStatut = 'en_cours', filtreMode = 'tous';
 const PERIODES = { aujourdhui: "Aujourd'hui", demain: 'Demain', semaine: '7 prochains jours', avenir: 'Toutes à venir', date: 'Date choisie', passees: 'Passées' };
 const FSTATUTS = { en_cours: 'À traiter', a_preparer: 'À préparer', prete: 'Prêtes', retiree: 'Retirées', annulee: 'Annulées', toutes: 'Toutes' };
 
 function rendreFiltres() {
   $('#filtres-periode').innerHTML = Object.entries(PERIODES).map(([k, v]) => `<button class="puce ${k === filtrePeriode ? 'actif' : ''}" data-k="${k}">${v}</button>`).join('');
+  $('#filtres-mode').innerHTML = Object.entries({ tous: 'Retrait + livraison', retrait: '🏪 Retraits', livraison: '🚚 Livraisons' }).map(([k, v]) => `<button class="puce ${k === filtreMode ? 'actif' : ''}" data-k="${k}">${v}</button>`).join('');
   $('#filtres-statut').innerHTML = Object.entries(FSTATUTS).map(([k, v]) => `<button class="puce ${k === filtreStatut ? 'actif' : ''}" data-k="${k}">${v}</button>`).join('');
   $('#date-choisie').classList.toggle('cache', filtrePeriode !== 'date');
 }
 $('#filtres-periode').addEventListener('click', (e) => { const b = e.target.closest('.puce'); if (!b) return; filtrePeriode = b.dataset.k; if (filtrePeriode === 'date' && !$('#date-choisie').value) $('#date-choisie').value = aujourdHui(); rendreListe(); });
+$('#filtres-mode').addEventListener('click', (e) => { const b = e.target.closest('.puce'); if (!b) return; filtreMode = b.dataset.k; rendreListe(); });
 $('#filtres-statut').addEventListener('click', (e) => { const b = e.target.closest('.puce'); if (!b) return; filtreStatut = b.dataset.k; rendreListe(); });
 $('#date-choisie').addEventListener('change', rendreListe);
 $('#recherche-cmd').addEventListener('input', rendreListe);
@@ -797,10 +832,11 @@ function commandesFiltrees() {
       if (filtrePeriode === 'date' && d !== $('#date-choisie').value) return false;
       if (filtrePeriode === 'passees' && d >= t) return false;
     }
+    if (filtreMode !== 'tous' && (c.mode || 'retrait') !== filtreMode) return false;
     if (filtreStatut === 'en_cours' && !['a_preparer', 'prete'].includes(c.statut)) return false;
     if (!['en_cours', 'toutes'].includes(filtreStatut) && c.statut !== filtreStatut) return false;
     if (q) {
-      const texte = sansAccent([c.numero, c.client.nom, c.client.tel, telPropre(c.client.tel), c.note, ...c.lignes.map((l) => l.nom + ' ' + l.note)].join(' '));
+      const texte = sansAccent([c.numero, c.client.nom, c.client.tel, telPropre(c.client.tel), c.note, estLivraison(c) ? 'livraison ' + c.livraison.adresse : 'retrait', ...c.lignes.map((l) => l.nom + ' ' + l.note)].join(' '));
       if (!texte.includes(q)) return false;
     }
     return true;
@@ -823,8 +859,9 @@ function rendreListe() {
     html += `<article class="cmd carte ${c.statut} ${bientot.has(c.id) ? 'bientot' : ''}" data-id="${c.id}">
       <div class="tete">
         <div><div class="client">${esc(c.client.nom)}</div><div style="font-size:13px;color:var(--doux)">n° ${c.numero}${c.client.tel ? ' · ' + esc(c.client.tel) : ''}</div></div>
-        <div style="text-align:right"><div class="quand">${c.retrait.heure ? esc(c.retrait.heure.replace(':', 'h')) : 'Heure libre'}</div><span class="badge st-${c.statut}">${STATUTS[c.statut]}</span></div>
+        <div style="text-align:right"><div class="quand">${estLivraison(c) ? '🚚 ' : ''}${c.retrait.heure ? esc(c.retrait.heure.replace(':', 'h')) : 'Heure libre'}</div><span class="badge st-${c.statut}">${libelleStatut(c)}</span></div>
       </div>
+      ${estLivraison(c) ? `<div><span class="badge livr">🚚 Livraison</span> <span style="font-size:14px">${esc(c.livraison.adresse)}</span></div>` : ''}
       <div class="resume">${resumeLignes(c)}</div>
       ${c.note ? `<div class="detail-notes">📝 ${esc(c.note)}</div>` : ''}
       <div class="bas">
@@ -838,7 +875,7 @@ function rendreListe() {
 
 function boutonsStatutRapide(c) {
   if (c.statut === 'a_preparer') return `<button class="btn petit" data-st="prete">✔ Prête</button>`;
-  if (c.statut === 'prete') return `<button class="btn petit vert" data-st="retiree">✔ Retirée</button>`;
+  if (c.statut === 'prete') return `<button class="btn petit vert" data-st="retiree">✔ ${estLivraison(c) ? 'Livrée' : 'Retirée'}</button>`;
   return '';
 }
 
@@ -856,7 +893,7 @@ async function changerStatut(c, statut) {
     if (ok) c.payee = true;
   }
   const copie = { ...c, statut };
-  try { await Donnees.modifierCommande(copie); toast(`Commande n° ${c.numero} : ${STATUTS[statut]}`); }
+  try { await Donnees.modifierCommande(copie); toast(`Commande n° ${c.numero} : ${libelleStatut(c, statut)}`); }
   catch (err) { toast('⚠️ ' + err.message); }
   surChangementDistant();
 }
@@ -873,9 +910,10 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
       <div><h2 style="margin:0">N° ${c.numero} – ${esc(c.client.nom)}</h2>
       <div style="color:var(--doux)">${c.client.tel ? (`<a href="tel:${esc(telPropre(c.client.tel))}">${esc(c.client.tel)}</a> · `) : ''}prise le ${new Date(c.creeLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}${c.vendeur ? ' par ' + esc(c.vendeur) : ''}</div></div>
-      <span class="badge st-${c.statut}" style="font-size:14px">${STATUTS[c.statut]}</span>
+      <span class="badge st-${c.statut}" style="font-size:14px">${libelleStatut(c)}</span>
     </div>
-    <p style="font-size:18px;font-weight:700;color:var(--brun);margin:12px 0">Retrait : ${esc(jourLong(c.retrait.date))}${c.retrait.heure ? ' à ' + esc(c.retrait.heure.replace(':', 'h')) : ''}</p>
+    <p style="font-size:18px;font-weight:700;color:var(--brun);margin:12px 0">${estLivraison(c) ? '🚚 Livraison' : '🏪 Retrait sur place'} : ${esc(jourLong(c.retrait.date))}${c.retrait.heure ? ' à ' + esc(c.retrait.heure.replace(':', 'h')) : ''}</p>
+    ${estLivraison(c) ? `<p style="margin:-6px 0 12px;white-space:pre-line"><b>Adresse :</b> ${esc(c.livraison.adresse)}</p>` : ''}
     ${(() => { const cl = trouverClient(c.client); return cl && cl.note ? `<div class="bandeau-edition" style="margin-bottom:8px">👤 ${esc(cl.note)}</div>` : ''; })()}
     <table>
       <thead><tr><th class="num">Qté</th><th>Article</th><th class="num">P.U.</th><th class="num">Total</th></tr></thead>
@@ -889,7 +927,7 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
     </div>
     <div style="margin-top:14px">
       <div style="font-size:13px;color:var(--doux);font-weight:600;margin-bottom:6px">Changer le statut</div>
-      <div class="puces">${Object.entries(STATUTS).map(([k, v]) => `<button class="puce ${k === c.statut ? 'actif' : ''}" data-statut="${k}">${v}</button>`).join('')}</div>
+      <div class="puces">${Object.keys(STATUTS).map((k) => `<button class="puce ${k === c.statut ? 'actif' : ''}" data-statut="${k}">${libelleStatut(c, k)}</button>`).join('')}</div>
     </div>
     <div class="actions">
       <button class="btn rouge" data-a="supprimer">Supprimer</button>
@@ -918,7 +956,7 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
     if (a === 'modifier') { brouillon = JSON.parse(JSON.stringify(c)); brouillon.lignes.forEach((l) => { l.cle = l.cle || nouvelId(); }); fermerFenetre(); remplirFormulaire(); afficherVue('nouvelle'); }
     if (a === 'dupliquer') {
       brouillon = brouillonVide();
-      brouillon.client = { ...c.client }; brouillon.note = c.note;
+      brouillon.client = { ...c.client }; brouillon.note = c.note; brouillon.mode = c.mode || 'retrait'; brouillon.livraison = { ...(c.livraison || { adresse: '' }) };
       brouillon.lignes = c.lignes.map((l) => ({ ...l, cle: nouvelId() }));
       fermerFenetre(); remplirFormulaire(); afficherVue('nouvelle');
       toast('Choisissez la nouvelle date de retrait');
@@ -944,7 +982,8 @@ function rendreProduction() {
   $('#prod-date').value = jourProd;
   const cmds = Donnees.commandes.filter((c) => c.retrait.date === jourProd && c.statut !== 'annulee');
   const tot = recapProduction(cmds);
-  $('#prod-resume').textContent = `${jourLong(jourProd)} : ${cmds.length} commande${cmds.length > 1 ? 's' : ''} (annulées non comptées)`;
+  const nbLivr = cmds.filter(estLivraison).length;
+  $('#prod-resume').textContent = `${jourLong(jourProd)} : ${cmds.length} commande${cmds.length > 1 ? 's' : ''}${nbLivr ? ` dont ${nbLivr} livraison${nbLivr > 1 ? 's' : ''}` : ''} (annulées non comptées)`;
   $('#prod-contenu').innerHTML = tot.length ? tot.map(([rayon, arts]) => `
     <div class="prod carte"><h3>${esc(nomRayon(rayon))}</h3>
       <table><tbody>${arts.map((a) => `<tr><td class="q num">${a.qte}</td><td><b>${esc(a.nom)}</b>${a.notes.length ? `<div class="detail-notes">${a.notes.map((n) => `📝 ${n.qte} × ${esc(n.note)} <span style="color:var(--doux)">(${esc(n.client)})</span>`).join('<br>')}</div>` : ''}</td></tr>`).join('')}</tbody></table>
@@ -988,7 +1027,8 @@ function imprimerBons(cmds) {
       <h1>Bon de commande</h1>
       <div class="num">N° ${c.numero}</div>
       <div><b style="font-size:15px">${esc(c.client.nom)}</b>${c.client.tel ? '<br>Tél : ' + esc(c.client.tel) : ''}</div>
-      <div style="margin:6px 0;font-size:14px"><b>Retrait : ${esc(jourCourt(c.retrait.date))}${c.retrait.heure ? ' à ' + esc(c.retrait.heure.replace(':', 'h')) : ''}</b></div>
+      <div style="margin:6px 0;font-size:14px"><b>${estLivraison(c) ? 'LIVRAISON' : 'Retrait sur place'} : ${esc(jourCourt(c.retrait.date))}${c.retrait.heure ? ' à ' + esc(c.retrait.heure.replace(':', 'h')) : ''}</b></div>
+      ${estLivraison(c) ? `<div style="border:1px solid #000;padding:4px;margin-bottom:6px;white-space:pre-line">${esc(c.livraison.adresse)}</div>` : ''}
       <table style="width:100%">${c.lignes.map((l) => `<tr><td style="width:28px"><b>${l.qte}</b></td><td>${esc(l.nom)}${l.note ? `<br><i>${esc(l.note)}</i>` : ''}</td><td style="text-align:right;white-space:nowrap">${euros(l.prix * l.qte)}</td></tr>`).join('')}</table>
       ${c.note ? `<p><i>Note : ${esc(c.note)}</i></p>` : ''}
       <p style="text-align:right;font-size:15px"><b>Total : ${euros(totalCommande(c))}</b>${c.acompte && !c.payee ? `<br>Acompte : ${euros(c.acompte)}` : ''}<br><b>${reste ? 'Reste à payer : ' + euros(reste) : 'PAYÉE'}</b></p>
@@ -1129,16 +1169,16 @@ function majRappels() {
   badge.textContent = liste.length; badge.classList.toggle('cache', !liste.length);
   if (!liste.length) zone.classList.add('cache');
   else {
-    zone.innerHTML = `<span class="titre">⏰ À retirer bientôt :</span>` + liste.map(({ c, minutes }) => {
+    zone.innerHTML = `<span class="titre">⏰ Bientôt :</span>` + liste.map(({ c, minutes }) => {
       const quand = minutes < 0 ? `en retard de ${-minutes} min` : minutes === 0 ? 'maintenant' : `dans ${minutes} min`;
-      return `<button data-id="${c.id}" class="${minutes < 0 ? 'retard' : ''}"><b>${esc(c.retrait.heure.replace(':', 'h'))}</b> · ${esc(c.client.nom)} · ${c.statut === 'prete' ? '✔ prête' : '⚠️ à préparer'} · ${quand}</button>`;
+      return `<button data-id="${c.id}" class="${minutes < 0 ? 'retard' : ''}"><b>${esc(c.retrait.heure.replace(':', 'h'))}</b> · ${esc(c.client.nom)} · ${estLivraison(c) ? '🚚 ' : ''}${c.statut === 'prete' ? '✔ prête' : '⚠️ à préparer'} · ${quand}</button>`;
     }).join('');
     zone.classList.remove('cache');
   }
   const ids = new Set(liste.map((x) => x.c.id));
   if (rappelsConnus) {
     const nouvelles = liste.filter((x) => !rappelsConnus.has(x.c.id));
-    if (nouvelles.length) toast(`⏰ ${nouvelles.map((x) => `${x.c.client.nom} (${x.c.retrait.heure.replace(':', 'h')})`).join(', ')} : retrait bientôt`);
+    if (nouvelles.length) toast(`⏰ ${nouvelles.map((x) => `${x.c.client.nom} (${x.c.retrait.heure.replace(':', 'h')})`).join(', ')} : retrait ou livraison bientôt`);
   }
   rappelsConnus = ids;
 }
@@ -1558,7 +1598,7 @@ function ouvrirFicheClient(cl) {
     ${cl.id ? `<div class="carte" style="padding:12px;margin-top:12px;overflow-x:auto">
       <h3 style="margin-top:0">Historique des commandes</h3>
       ${cmds.length ? `<table><thead><tr><th>Retrait</th><th>N°</th><th>Articles</th><th class="num">Total</th><th>Statut</th></tr></thead><tbody>
-        ${cmds.map((c) => `<tr data-cmd="${c.id}" style="cursor:pointer"><td>${esc(jourCourt(c.retrait.date))}</td><td>${c.numero}</td><td>${resumeLignes(c, 3)}</td><td class="num">${euros(totalCommande(c))}</td><td><span class="badge st-${c.statut}">${STATUTS[c.statut]}</span></td></tr>`).join('')}
+        ${cmds.map((c) => `<tr data-cmd="${c.id}" style="cursor:pointer"><td>${esc(jourCourt(c.retrait.date))}</td><td>${c.numero}</td><td>${resumeLignes(c, 3)}</td><td class="num">${euros(totalCommande(c))}</td><td>${estLivraison(c) ? '🚚 ' : ''}<span class="badge st-${c.statut}">${libelleStatut(c)}</span></td></tr>`).join('')}
       </tbody></table>` : '<p style="color:var(--doux)">Aucune commande.</p>'}
       ${dvs.length ? `<h3>Devis</h3><table><tbody>${dvs.map((d) => `<tr data-dv="${d.id}" style="cursor:pointer"><td>${numeroDevis(d)}</td><td>${esc(d.objet || '')}</td><td class="num">${euros(calculDevis(d).ttc)}</td><td><span class="badge st-${d.statut}">${STATUTS_DEVIS[d.statut]}</span></td></tr>`).join('')}</tbody></table>` : ''}
     </div>

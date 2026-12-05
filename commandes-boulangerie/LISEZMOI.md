@@ -4,7 +4,7 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
 
 ## Fonctions
 - **Nouvelle** : on touche les articles (classés par rubrique, avec recherche), nom et téléphone du client
-  (les clients déjà venus sont proposés automatiquement), date et heure de retrait, précision par article
+  (les clients déjà venus sont proposés automatiquement), retrait sur place ou livraison (avec adresse, reprise de la fiche client), date et heure, précision par article
   (« bien cuite », inscription sur un gâteau…), remarque, acompte, « déjà payée », initiales de la vendeuse.
   Les articles à 0 € (couronne, pantin, pogne à la coupe…) demandent leur prix au moment de l'ajout ;
   on peut changer le prix de n'importe quelle ligne en touchant le prix.
