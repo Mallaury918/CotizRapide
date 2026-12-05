@@ -89,6 +89,8 @@ textarea{resize:vertical}
 .case{display:flex;align-items:center;gap:10px;font-weight:600;min-height:44px}
 .case input{width:24px;height:24px;accent-color:var(--vert)}
 .raccourcis{display:flex;gap:6px;flex-wrap:wrap}
+.oblig{color:#b3261e}
+input.manque,input.manque:focus{border-color:#b3261e!important;outline-color:#b3261e;box-shadow:0 0 0 3px #b3261e33}
 .raccourcis .puce{padding:6px 12px;min-height:38px;font-size:13px}
 .barre-enreg{position:sticky;bottom:-12px;margin:0 -12px -12px;padding:10px 12px 12px;background:var(--carte);border-top:1px solid var(--bord);display:flex;gap:8px;border-radius:0 0 var(--r) var(--r)}
 #suggestions-clients{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:240px;overflow:auto}
@@ -296,8 +298,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <h2><span>Client</span></h2>
         <div style="position:relative">
           <div class="grille2">
-            <label class="champ">Nom<input id="c-nom" autocomplete="off" placeholder="Nom du client"></label>
-            <label class="champ">Téléphone<input id="c-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="06…"></label>
+            <label class="champ"><span>Nom <span class="oblig">*</span></span><input id="c-nom" autocomplete="off" placeholder="Nom du client"></label>
+            <label class="champ"><span>Téléphone <span class="oblig">*</span></span><input id="c-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="06…"></label>
           </div>
           <div id="suggestions-clients" class="cache"></div>
         </div>
@@ -955,6 +957,7 @@ $('#lignes').addEventListener('click', async (e) => {
 
 // Champs client
 function lierChamp(sel, fn) { $(sel).addEventListener('input', (e) => { fn(e.target); majTotaux(); }); }
+$$('#c-nom, #c-tel').forEach((el) => el.addEventListener('input', () => el.classList.remove('manque')));
 lierChamp('#c-nom', (el) => { brouillon.client.nom = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-tel', (el) => { brouillon.client.tel = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-date', (el) => { brouillon.retrait.date = el.value; rendreRaccourcis(); });
@@ -1052,7 +1055,11 @@ $('#btn-vider').addEventListener('click', async () => {
 
 $('#btn-enregistrer').addEventListener('click', async () => {
   const b = brouillon;
-  if (!b.client.nom.trim()) { toast('Indiquez le nom du client'); $('#c-nom').focus(); return; }
+  const manque = (sel, msg) => { const el = $(sel); el.classList.add('manque'); el.scrollIntoView({ block: 'center' }); el.focus(); toast(msg); };
+  if (!b.client.nom.trim()) return manque('#c-nom', 'Indiquez le nom du client');
+  const chiffres = telPropre(b.client.tel).length;
+  if (!chiffres) return manque('#c-tel', 'Indiquez le téléphone du client');
+  if (chiffres < 10) return manque('#c-tel', 'Numéro de téléphone incomplet (10 chiffres)');
   if (!b.retrait.date) { toast('Indiquez la date de retrait'); $('#c-date').focus(); return; }
   if (b.mode === 'livraison' && !(b.livraison?.adresse || '').trim()) { toast("Indiquez l'adresse de livraison"); $('#c-adresse').focus(); return; }
   if (!b.lignes.length) { toast('Ajoutez au moins un article'); return; }
