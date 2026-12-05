@@ -1,0 +1,10 @@
+{
+  "name": "Commandes Boulangerie",
+  "short_name": "Commandes",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f1e8",
+  "theme_color": "#7a4a24",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
