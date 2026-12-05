@@ -1,0 +1,17 @@
+# Mise en ligne sur Cloudflare : voir LISEZMOI.md (section « Cloudflare »).
+name = "commandes-boulangerie"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# Les fichiers de l'application sont intégrés au serveur (copiés dans public/ par « npm run preparer »).
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/articles.js", "**/manifest.json", "**/*.svg"]
+fallthrough = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "commandes-boulangerie"
+database_id = "8fee51f2-e231-4ea0-8af8-e5eeb23c9c35"

@@ -35,7 +35,22 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
 - Mot de passe oublié : supprimer le fichier `acces.json` du dossier des données, redémarrer,
   puis en choisir un nouveau (variable `MOT_DE_PASSE` chez un hébergeur).
 
-## Version hébergée sur Claude (la plus simple)
+## Version en ligne sur Cloudflare (gratuite)
+Adresse : https://commandes-boulangerie.la-linottine.workers.dev (protégée par mot de passe).
+Le code est dans `cloudflare/` : `worker.js` (même rôle que `server.js`), données dans une base D1
+« commandes-boulangerie » située en Europe de l'Ouest.
+
+Mettre à jour après une modification de l'application :
+```
+cd cloudflare
+CLOUDFLARE_API_TOKEN=<clé> CLOUDFLARE_ACCOUNT_ID=<compte> npm run deploy
+```
+Mot de passe oublié : `npx wrangler d1 execute commandes-boulangerie --remote --command "DELETE FROM meta WHERE cle='acces'"`,
+puis `npx wrangler secret put MOT_DE_PASSE` pour en définir un nouveau.
+Copie de sécurité de la base : `npx wrangler d1 export commandes-boulangerie --remote --output sauvegarde.sql`
+(Cloudflare garde aussi 30 jours d'historique : « Time Travel » dans le tableau de bord D1).
+
+## Version hébergée sur Claude
 L'application est en ligne sur l'espace Claude du propriétaire (page « Commandes Boulangerie »). Les commandes,
 devis, clients, articles et réglages sont enregistrés en ligne et partagés en direct entre tous les appareils
 (indiqué « ☁️ En ligne » en haut à droite). Aucun lien public : seules les personnes connectées au compte

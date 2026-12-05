@@ -1,0 +1,8 @@
+{
+  "name": "commandes-boulangerie-cloudflare",
+  "private": true,
+  "scripts": {
+    "preparer": "rm -rf public && mkdir public && cp ../index.html ../articles.js ../manifest.json ../icone.svg public/",
+    "deploy": "npm run preparer && npx -y wrangler@4 deploy"
+  }
+}
