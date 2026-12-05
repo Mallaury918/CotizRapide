@@ -426,6 +426,12 @@ const STATUTS = {
    Stockage : serveur du magasin si disponible, sinon cet appareil
    ========================================================= */
 const CLE_LOCALE = 'boulangerie-commandes-v1';
+// Mémoire de l'appareil ; si le navigateur la refuse, on garde les données le temps de la session.
+const Stock = {
+  secours: {},
+  lire(k) { try { return localStorage.getItem(k); } catch (e) { return this.secours[k] ?? null; } },
+  ecrire(k, v) { try { localStorage.setItem(k, v); } catch (e) { this.secours[k] = v; } },
+};
 const COMPTEURS = { commandes: 'compteur', devis: 'compteurDevis', clients: 'compteurClients' };
 const REGLAGES_DEFAUT = {
   nom: 'Ma Boulangerie', adresse: '', telephone: '', email: '', siret: '', tvaIntra: '',
@@ -451,7 +457,7 @@ const Donnees = {
         }
       } catch (e) { /* pas de serveur : on reste en local */ }
     }
-    const d = JSON.parse(localStorage.getItem(CLE_LOCALE) || 'null') || {};
+    const d = JSON.parse(Stock.lire(CLE_LOCALE) || 'null') || {};
     this.appliquer({ ...d, articles: d.articles || this.articlesDepart() });
     this.sauverLocal();
   },
@@ -469,7 +475,7 @@ const Donnees = {
 
   sauverLocal() {
     const { articles, commandes, devis, clients, reglages, compteur, compteurDevis, compteurClients } = this;
-    localStorage.setItem(CLE_LOCALE, JSON.stringify({ articles, commandes, devis, clients, reglages, compteur, compteurDevis, compteurClients }));
+    Stock.ecrire(CLE_LOCALE, JSON.stringify({ articles, commandes, devis, clients, reglages, compteur, compteurDevis, compteurClients }));
   },
 
   async api(methode, url, corps) {
@@ -597,7 +603,7 @@ let brouillon = null;     // commande en cours de saisie
 let rayonActif = 'TOUS';
 
 function brouillonVide() {
-  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: localStorage.getItem('boulangerie-vendeur') || '', statut: 'a_preparer' };
+  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: Stock.lire('boulangerie-vendeur') || '', statut: 'a_preparer' };
 }
 
 const articlesActifs = () => Donnees.articles.filter((a) => a.actif !== false);
@@ -709,7 +715,7 @@ function majMode() {
 }
 lierChamp('#c-note', (el) => { brouillon.note = el.value; });
 lierChamp('#c-acompte', (el) => { brouillon.acompte = arrondi(el.value); });
-lierChamp('#c-vendeur', (el) => { brouillon.vendeur = el.value; localStorage.setItem('boulangerie-vendeur', el.value); });
+lierChamp('#c-vendeur', (el) => { brouillon.vendeur = el.value; Stock.ecrire('boulangerie-vendeur', el.value); });
 $('#c-payee').addEventListener('change', (e) => { brouillon.payee = e.target.checked; majTotaux(); });
 
 function rendreRaccourcis() {
