@@ -467,6 +467,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const euros = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const arrondi = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const attente = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (n) => String(n).padStart(2, '0');
 const isoJour = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const aujourdHui = () => isoJour(new Date());
@@ -523,6 +524,7 @@ const Donnees = {
   mode: 'local', rev: -1, articles: [], commandes: [], devis: [], clients: [], reglages: { ...REGLAGES_DEFAUT }, compteur: 0, compteurDevis: 0, compteurClients: 0,
 
   async demarrer() {
+    if (await this.demarrerNuage()) return;
     if (location.protocol.startsWith('http')) {
       try {
         const r = await fetch('api/etat', { cache: 'no-store' });
@@ -540,6 +542,107 @@ const Donnees = {
     const d = JSON.parse(Stock.lire(CLE_LOCALE) || 'null') || {};
     this.appliquer({ ...d, articles: d.articles || this.articlesDepart() });
     this.sauverLocal();
+  },
+
+  // ---- Mode « nuage » : la page hébergée sur Claude enregistre tout dans sa base de données,
+  // partagée en direct entre les appareils connectés au compte.
+  async demarrerNuage() {
+    if (!(window.claude && window.claude.use)) return false;
+    let db = null;
+    try { db = await Promise.race([window.claude.use('db'), attente(12000).then(() => null)]); } catch (e) { db = null; }
+    if (!db) return false;
+    this.db = db; this.mode = 'nuage';
+    this.appareil = nouvelId();
+    const cloner = (o) => JSON.parse(JSON.stringify(o));
+    const empreinte = (l) => JSON.stringify([...l].sort((a, b) => (a.id < b.id ? -1 : 1)));
+    const prets = {}; const attentes = [];
+    let planifie = null;
+    const signaler = (cle, definitif) => {
+      if (prets[cle]) { if (definitif) { prets[cle](); prets[cle] = null; } return; }
+      clearTimeout(planifie); planifie = setTimeout(() => surChangementDistant(), 120);
+    };
+    const erreur = (e) => { console.warn('db', e); majSynchro(false); };
+    for (const coll of ['commandes', 'devis', 'clients']) {
+      attentes.push(new Promise((ok) => { prets[coll] = ok; }));
+      db.collection(coll).onSnapshot((snap) => {
+        if (!snap.metadata.fromCache) majSynchro(true);
+        const liste = snap.docs.map((d) => cloner(d.data()));
+        if (empreinte(liste) === empreinte(this[coll])) { if (prets[coll] && !snap.metadata.fromCache) signaler(coll, true); return; }
+        this[coll] = liste;
+        signaler(coll, !snap.metadata.fromCache);
+      }, erreur);
+    }
+    attentes.push(new Promise((ok) => { prets.config = ok; }));
+    this.articles = null;
+    db.collection('config').onSnapshot((snap) => {
+      const doc = (id) => snap.docs.find((d) => d.id === id)?.data();
+      const a = doc('articles'), r = doc('reglages');
+      const articles = a && Array.isArray(a.liste) ? cloner(a.liste) : this.articles;
+      const reglages = { ...REGLAGES_DEFAUT, ...(r ? cloner(r) : {}) };
+      const change = JSON.stringify(articles) !== JSON.stringify(this.articles) || JSON.stringify(reglages) !== JSON.stringify(this.reglages);
+      this.articles = articles; this.reglages = reglages;
+      if (change || prets.config) signaler('config', !snap.metadata.fromCache);
+    }, erreur);
+    // On attend la vraie réponse du serveur (12 s au plus) avant d'afficher.
+    const complet = await Promise.race([Promise.all(attentes).then(() => true), attente(12000).then(() => false)]);
+    for (const k of Object.keys(prets)) prets[k] = null;
+    if (!complet) {
+      majSynchro(false);
+      if (!this.articles) this.articles = this.articlesDepart();
+      return true;
+    }
+    if (!this.articles) {
+      // Toute première ouverture : catalogue de départ, et proposer de reprendre les essais faits sur cet appareil.
+      await this.enregistrerArticles(this.articlesDepart()).catch(() => { this.articles = this.articlesDepart(); });
+      const local = JSON.parse(Stock.lire(CLE_LOCALE) || 'null');
+      const nb = local ? (local.commandes || []).length + (local.devis || []).length + (local.clients || []).length : 0;
+      if (nb && !this.commandes.length && !this.devis.length && !this.clients.length) {
+        setTimeout(async () => {
+          if (await confirmer(`Cet appareil contient ${(local.commandes || []).length} commande(s), ${(local.devis || []).length} devis et ${(local.clients || []).length} client(s) enregistrés pendant les essais.\nLes mettre en ligne pour les retrouver sur tous les appareils ?`, 'Mettre en ligne', 'Non, partir de zéro')) {
+            try { toast('Mise en ligne…'); await this.restaurer(local); surChangementDistant(); toast('Données mises en ligne'); }
+            catch (err) { toast('⚠️ ' + err.message); }
+          }
+        }, 300);
+      }
+    }
+    return true;
+  },
+
+  // Appel à la base avec un nouvel essai si elle est momentanément indisponible.
+  async nuage(f) {
+    for (let essai = 0; ; essai++) {
+      try { const r = await f(); majSynchro(true); return r; }
+      catch (e) {
+        const code = e && e.code;
+        if ((code === 'unavailable' || code === 'resource_exhausted') && essai < 3) { await attente(600 + Math.random() * 900 * (essai + 1)); continue; }
+        if (code === 'unavailable' || code === 'revoked') majSynchro(false);
+        throw new Error(code === 'quota_exceeded' ? "Espace en ligne plein : téléchargez une sauvegarde puis supprimez d'anciennes commandes."
+          : code === 'invalid_argument' ? "Enregistrement refusé : vous n'avez peut-être pas le droit de modifier cette application."
+          : code === 'unavailable' || code === 'revoked' ? 'Pas de connexion : réessayez dans un instant.'
+          : (e && e.message) || 'Erreur inconnue');
+      }
+    }
+  },
+
+  // Numéro suivant, réservé un appareil à la fois (verrou de quelques secondes).
+  async prochainNumero(coll) {
+    const cle = COMPTEURS[coll];
+    const maxLocal = Math.max(0, ...this[coll].map((c) => c.numero || 0));
+    const ref = this.db.doc('config/compteurs');
+    for (let i = 0; i < 15; i++) {
+      let pris = false;
+      try { pris = (await ref.acquire({ holder: this.appareil, ttlMs: 4000 })).acquired; } catch (e) { pris = null; }
+      if (pris !== false) {
+        const s = await this.nuage(() => ref.get());
+        const d = s.exists ? { ...s.data() } : {};
+        const n = Math.max(Number(d[cle]) || 0, maxLocal) + 1;
+        d[cle] = n;
+        await this.nuage(() => ref.set(d));
+        return n;
+      }
+      await attente(250 + Math.random() * 500);
+    }
+    throw new Error('Un autre appareil enregistre en même temps : réessayez.');
   },
 
   articlesDepart() {
@@ -581,6 +684,12 @@ const Donnees = {
 
   // coll = 'commandes' ou 'devis'
   async ajouter(coll, c) {
+    if (this.mode === 'nuage') {
+      c.numero = await this.prochainNumero(coll);
+      await this.nuage(() => this.db.collection(coll).doc(c.id).set(c));
+      this[coll].push(c);
+      return c;
+    }
     if (this.mode === 'serveur') {
       const r = await this.api('POST', 'api/' + coll, c);
       this[coll].push(r.element); this.rev = r.rev;
@@ -594,6 +703,7 @@ const Donnees = {
   async modifier(coll, c) {
     c.modifieLe = new Date().toISOString();
     if (this.mode === 'serveur') this.rev = (await this.api('PUT', `api/${coll}/${c.id}`, c)).rev;
+    if (this.mode === 'nuage') await this.nuage(() => this.db.collection(coll).doc(c.id).set(c));
     const i = this[coll].findIndex((x) => x.id === c.id);
     if (i >= 0) this[coll][i] = c;
     if (this.mode === 'local') this.sauverLocal();
@@ -602,6 +712,7 @@ const Donnees = {
 
   async supprimer(coll, id) {
     if (this.mode === 'serveur') this.rev = (await this.api('DELETE', `api/${coll}/${id}`)).rev;
+    if (this.mode === 'nuage') await this.nuage(() => this.db.collection(coll).doc(id).delete());
     this[coll] = this[coll].filter((x) => x.id !== id);
     if (this.mode === 'local') this.sauverLocal();
   },
@@ -613,16 +724,34 @@ const Donnees = {
   async enregistrerArticles(liste) {
     this.articles = liste;
     if (this.mode === 'serveur') this.rev = (await this.api('PUT', 'api/articles', { articles: liste })).rev;
+    else if (this.mode === 'nuage') await this.nuage(() => this.db.doc('config/articles').set({ liste }));
     else this.sauverLocal();
   },
 
   async enregistrerReglages(r) {
     this.reglages = r;
     if (this.mode === 'serveur') this.rev = (await this.api('PUT', 'api/reglages', { reglages: r })).rev;
+    else if (this.mode === 'nuage') await this.nuage(() => this.db.doc('config/reglages').set(r));
     else this.sauverLocal();
   },
 
   async restaurer(d) {
+    if (this.mode === 'nuage') {
+      if (d.articles) await this.enregistrerArticles(d.articles);
+      if (d.reglages) await this.enregistrerReglages({ ...REGLAGES_DEFAUT, ...d.reglages });
+      const maxNum = (l) => Math.max(0, ...l.map((c) => c.numero || 0));
+      const compteurs = {};
+      for (const coll of ['commandes', 'devis', 'clients']) {
+        const nouveaux = (d[coll] || []).filter((x) => x && typeof x.id === 'string' && /^[\w.~:@+-]+$/.test(x.id));
+        const garder = new Set(nouveaux.map((x) => x.id));
+        for (const x of [...this[coll]]) if (!garder.has(x.id)) await this.nuage(() => this.db.collection(coll).doc(x.id).delete());
+        for (const x of nouveaux) await this.nuage(() => this.db.collection(coll).doc(x.id).set(x));
+        this[coll] = nouveaux;
+        compteurs[COMPTEURS[coll]] = Math.max(d[COMPTEURS[coll]] || 0, maxNum(nouveaux));
+      }
+      await this.nuage(() => this.db.doc('config/compteurs').set(compteurs));
+      return;
+    }
     if (this.mode === 'serveur') {
       await this.api('PUT', 'api/restaurer', d);
       this.rev = -1; await this.rafraichir();
@@ -641,6 +770,11 @@ const Donnees = {
 
 function majSynchro(ok) {
   const el = $('#etat-synchro');
+  if (Donnees.mode === 'nuage') {
+    el.textContent = ok ? '☁️ En ligne' : '🔴 Hors ligne';
+    el.title = ok ? 'Les commandes sont enregistrées en ligne et partagées entre vos appareils' : 'Connexion perdue : les dernières modifications seront peut-être à refaire';
+    return;
+  }
   if (Donnees.mode === 'local') { el.textContent = '📱 Cet appareil'; el.title = 'Les commandes sont enregistrées seulement sur cet appareil'; return; }
   el.textContent = ok ? '🟢 Partagé' : '🔴 Hors ligne';
   el.title = ok ? 'Connecté au serveur du magasin' : 'Le serveur du magasin ne répond pas';
@@ -1308,7 +1442,9 @@ function rendreReglages() {
   $$('#vue-reglages [data-r]').forEach((el) => { if (document.activeElement !== el) el.value = r[el.dataset.r] ?? ''; });
   const nbC = Donnees.commandes.length, nbD = Donnees.devis.length;
   majSecurite();
-  $('#info-stockage').textContent = Donnees.mode === 'serveur'
+  $('#info-stockage').textContent = Donnees.mode === 'nuage'
+    ? `Les données (${nbC} commandes, ${nbD} devis, ${Donnees.clients.length} clients) sont enregistrées en ligne sur votre espace Claude et partagées en direct entre vos appareils. Téléchargez quand même une sauvegarde de temps en temps.`
+    : Donnees.mode === 'serveur'
     ? `Les données (${nbC} commandes, ${nbD} devis) sont partagées par le serveur du magasin, qui en fait aussi une copie chaque jour. Une sauvegarde manuelle de temps en temps sur une clé USB reste conseillée.`
     : `Mode « cet appareil » : les ${nbC} commandes et ${nbD} devis sont enregistrés uniquement dans ce navigateur. Téléchargez une sauvegarde régulièrement, et lancez le serveur du magasin pour partager les données entre tablettes et PC.`;
 }

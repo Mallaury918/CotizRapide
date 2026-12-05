@@ -35,7 +35,14 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
 - Mot de passe oublié : supprimer le fichier `acces.json` du dossier des données, redémarrer,
   puis en choisir un nouveau (variable `MOT_DE_PASSE` chez un hébergeur).
 
-## Mettre l'application en ligne (sans PC allumé)
+## Version hébergée sur Claude (la plus simple)
+L'application est en ligne sur l'espace Claude du propriétaire (page « Commandes Boulangerie »). Les commandes,
+devis, clients, articles et réglages sont enregistrés en ligne et partagés en direct entre tous les appareils
+(indiqué « ☁️ En ligne » en haut à droite). Aucun lien public : seules les personnes connectées au compte
+Claude du propriétaire, ou celles qu'il invite depuis le bouton « Partager », peuvent l'ouvrir.
+L'impression directe y est bloquée : « Télécharger » le bon, puis l'ouvrir et l'imprimer.
+
+## Autre solution : son propre hébergement (sans PC allumé)
 Exemple avec **Railway** (hébergeur simple, environ 5 $ par mois, qui lit le code sur GitHub) :
 1. Créer un compte sur railway.com avec son compte GitHub.
 2. *New Project* → *Deploy from GitHub repo* → choisir le dépôt `cotizrapide`.
