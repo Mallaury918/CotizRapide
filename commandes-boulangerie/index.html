@@ -1076,6 +1076,8 @@ function commandesFiltrees() {
     if (filtreMode !== 'tous' && (c.mode || 'retrait') !== filtreMode) return false;
     if (filtreStatut === 'en_cours' && !['a_preparer', 'prete'].includes(c.statut)) return false;
     if (!['en_cours', 'toutes'].includes(filtreStatut) && c.statut !== filtreStatut) return false;
+    // Les commandes annulées ne s'affichent que dans le filtre « Annulées ».
+    if (filtreStatut !== 'annulee' && c.statut === 'annulee') return false;
     if (q) {
       const texte = sansAccent([c.numero, c.client.nom, c.client.tel, telPropre(c.client.tel), c.note, estLivraison(c) ? 'livraison ' + c.livraison.adresse : 'retrait', ...c.lignes.map((l) => l.nom + ' ' + l.note)].join(' '));
       if (!texte.includes(q)) return false;
