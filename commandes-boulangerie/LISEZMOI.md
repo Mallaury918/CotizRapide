@@ -26,11 +26,40 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
 - **Réglages** : nom, adresse, téléphone, SIRET… de la boulangerie (imprimés sur les bons et les devis),
   délai du rappel, conditions des devis. Sauvegarde / restauration.
 
+## Sécurité
+- L'application demande un **mot de passe** (une seule fois par appareil, qui reste connecté 90 jours).
+- 5 mauvais mots de passe → l'appareil est bloqué 15 minutes (contre les essais au hasard).
+- Le mot de passe n'est jamais enregistré en clair. Les pages ne sont pas référencées par Google.
+- Réglages → Sécurité : changer le mot de passe (en déconnectant tous les autres appareils si besoin),
+  se déconnecter d'un appareil perdu ou prêté.
+- Mot de passe oublié : supprimer le fichier `acces.json` du dossier des données, redémarrer,
+  puis en choisir un nouveau (variable `MOT_DE_PASSE` chez un hébergeur).
+
+## Mettre l'application en ligne (sans PC allumé)
+Exemple avec **Railway** (hébergeur simple, environ 5 $ par mois, qui lit le code sur GitHub) :
+1. Créer un compte sur railway.com avec son compte GitHub.
+2. *New Project* → *Deploy from GitHub repo* → choisir le dépôt `cotizrapide`.
+3. Dans le service créé, onglet **Settings** : *Root Directory* = `commandes-boulangerie`.
+4. Clic droit sur le service → **Attach Volume** (disque permanent), *Mount path* = `/data`.
+   **Indispensable** : sans lui, les commandes seraient effacées à chaque redémarrage.
+5. Onglet **Variables**, ajouter :
+   - `MOT_DE_PASSE` = un mot de passe solide (12 caractères ou plus, pas le nom de la boulangerie)
+   - `DOSSIER_DONNEES` = `/data`
+   - `DERRIERE_PROXY` = `1`
+6. Onglet **Settings → Networking** → *Generate Domain* : c'est l'adresse à ouvrir sur les tablettes
+   et téléphones (en `https://`, donc chiffrée). Ne la partagez qu'avec l'équipe.
+7. Sur chaque tablette : ouvrir l'adresse, entrer le mot de passe, puis « Ajouter à l'écran d'accueil ».
+8. Une fois tout le monde connecté, on peut supprimer la variable `MOT_DE_PASSE` (le mot de passe reste enregistré).
+
+Conseils : mettre le dépôt GitHub en **privé** (Settings → Danger Zone → Change visibility), activer la
+double authentification sur GitHub et Railway, et télécharger une sauvegarde (Réglages) chaque semaine.
+
 ## Utilisation
 ### Pour partager les commandes entre tablettes et PC (recommandé)
 1. Installer [Node.js](https://nodejs.org) (version 18 ou plus) sur le PC du magasin.
 2. Copier ce dossier sur le PC, puis dans ce dossier : `node server.js`
-3. L'adresse à ouvrir sur les tablettes s'affiche (ex. `http://192.168.1.20:8080`), elles doivent être sur
+3. Au premier lancement, ouvrir `http://localhost:8080` **sur ce PC** pour choisir le mot de passe.
+4. L'adresse à ouvrir sur les tablettes s'affiche (ex. `http://192.168.1.20:8080`), elles doivent être sur
    le même Wi-Fi. Sur la tablette : « Ajouter à l'écran d'accueil » pour l'avoir comme une application.
 
 Les commandes sont enregistrées dans `donnees/donnees.json`, avec une copie par jour dans `donnees/sauvegardes/`.

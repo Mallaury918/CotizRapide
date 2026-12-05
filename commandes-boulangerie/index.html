@@ -439,6 +439,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <button class="btn rouge" id="btn-reinit-articles">Remettre les articles d'origine</button>
       </div>
     </div>
+    <div class="carte cache" id="bloc-securite" style="padding:14px;margin-top:14px">
+      <h3 style="margin-top:0">Sécurité</h3>
+      <p style="color:var(--doux);margin-top:0" id="info-securite">L'application est protégée par un mot de passe.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="btn-mdp">🔑 Changer le mot de passe</button>
+        <button class="btn" id="btn-deconnexion">🚪 Se déconnecter de cet appareil</button>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -518,6 +526,7 @@ const Donnees = {
     if (location.protocol.startsWith('http')) {
       try {
         const r = await fetch('api/etat', { cache: 'no-store' });
+        if (r.status === 401) { location.replace('connexion'); return new Promise(() => {}); }
         if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
           this.mode = 'serveur';
           this.appliquer(await r.json());
@@ -551,6 +560,7 @@ const Donnees = {
 
   async api(methode, url, corps) {
     const r = await fetch(url, { method: methode, headers: { 'Content-Type': 'application/json' }, body: corps ? JSON.stringify(corps) : undefined });
+    if (r.status === 401) { location.replace('connexion'); throw new Error('Session expirée : reconnectez-vous'); }
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erreur || 'Erreur ' + r.status);
     majSynchro(true);
     return r.json();
@@ -560,6 +570,7 @@ const Donnees = {
     if (this.mode !== 'serveur') return;
     try {
       const r = await fetch('api/etat?rev=' + this.rev, { cache: 'no-store' });
+      if (r.status === 401) { location.replace('connexion'); return; }
       const e = await r.json();
       majSynchro(true);
       if (e.inchange) return;
@@ -1296,10 +1307,51 @@ function rendreReglages() {
   const r = Donnees.reglages;
   $$('#vue-reglages [data-r]').forEach((el) => { if (document.activeElement !== el) el.value = r[el.dataset.r] ?? ''; });
   const nbC = Donnees.commandes.length, nbD = Donnees.devis.length;
+  majSecurite();
   $('#info-stockage').textContent = Donnees.mode === 'serveur'
     ? `Les données (${nbC} commandes, ${nbD} devis) sont partagées par le serveur du magasin, qui en fait aussi une copie chaque jour. Une sauvegarde manuelle de temps en temps sur une clé USB reste conseillée.`
     : `Mode « cet appareil » : les ${nbC} commandes et ${nbD} devis sont enregistrés uniquement dans ce navigateur. Téléchargez une sauvegarde régulièrement, et lancez le serveur du magasin pour partager les données entre tablettes et PC.`;
 }
+async function majSecurite() {
+  const b = $('#bloc-securite');
+  b.classList.toggle('cache', Donnees.mode !== 'serveur');
+  if (Donnees.mode !== 'serveur') return;
+  try {
+    const r = await fetch('api/appareils', { cache: 'no-store' });
+    if (r.ok) { const { nombre } = await r.json(); $('#info-securite').textContent = `L'application est protégée par un mot de passe. ${nombre} appareil${nombre > 1 ? 's sont connectés' : ' est connecté'}.`; }
+  } catch (e) { /* hors ligne */ }
+}
+$('#btn-deconnexion').addEventListener('click', async () => {
+  if (!(await confirmer('Se déconnecter de cet appareil ?\nLe mot de passe sera redemandé.', 'Se déconnecter'))) return;
+  await fetch('api/deconnexion', { method: 'POST' }).catch(() => {});
+  location.replace('connexion');
+});
+$('#btn-mdp').addEventListener('click', () => {
+  const f = $('#fenetre');
+  f.innerHTML = `<div class="fenetre" style="max-width:420px"><h2 style="font-size:19px;margin-top:0">🔑 Changer le mot de passe</h2>
+    <form id="form-mdp">
+      <label class="champ">Mot de passe actuel<input type="password" id="mdp-actuel" autocomplete="current-password" required></label>
+      <label class="champ">Nouveau mot de passe (8 caractères minimum)<input type="password" id="mdp-nouveau" autocomplete="new-password" minlength="8" required></label>
+      <label class="champ">Confirmer le nouveau<input type="password" id="mdp-confirme" autocomplete="new-password" required></label>
+      <label class="case"><input type="checkbox" id="mdp-tout" checked> Déconnecter tous les autres appareils (conseillé si le mot de passe a pu être vu)</label>
+      <p id="mdp-err" style="color:var(--rouge,#b3261e);font-weight:600;min-height:1.2em"></p>
+      <div class="actions"><button type="button" class="btn" data-a="fermer">Annuler</button><button class="btn prim">Enregistrer</button></div>
+    </form></div>`;
+  f.classList.remove('cache');
+  f.onclick = (e) => { if (e.target === f || e.target.closest('[data-a="fermer"]')) fermerFenetre(); };
+  $('#mdp-actuel').focus();
+  $('#form-mdp').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#mdp-err');
+    if ($('#mdp-nouveau').value !== $('#mdp-confirme').value) { err.textContent = 'Les deux nouveaux mots de passe sont différents.'; return; }
+    const r = await fetch('api/mot-de-passe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actuel: $('#mdp-actuel').value, nouveau: $('#mdp-nouveau').value, deconnecterTout: $('#mdp-tout').checked }) }).catch(() => null);
+    if (!r) { err.textContent = 'Le serveur ne répond pas.'; return; }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = d.erreur || 'Erreur ' + r.status; return; }
+    fermerFenetre(); toast('Mot de passe changé'); majSecurite();
+  });
+});
 $('#vue-reglages').addEventListener('change', async (e) => {
   const cle = e.target.dataset.r; if (!cle) return;
   const r = { ...Donnees.reglages };

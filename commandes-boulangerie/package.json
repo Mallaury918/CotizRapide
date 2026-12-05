@@ -1,0 +1,13 @@
+{
+  "name": "commandes-boulangerie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prise de commandes de la boulangerie",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
