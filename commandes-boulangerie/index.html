@@ -312,6 +312,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
           <label class="champ">Heure<input id="c-heure" type="time" step="300"></label>
         </div>
         <div class="raccourcis" id="raccourcis-date"></div>
+        <div class="raccourcis" id="raccourcis-heure" style="margin-top:6px"></div>
 
         <h2><span>Articles</span><span id="nb-articles" style="font-size:14px;color:var(--doux)"></span></h2>
         <div class="lignes" id="lignes"></div>
@@ -825,13 +826,34 @@ function surChangementDistant() {
    Saisie d'une commande
    ========================================================= */
 let brouillon = null;     // commande en cours de saisie
-let rayonActif = 'TOUS';
+let rayonActif = 'FAV';
 
 function brouillonVide() {
   return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: Stock.lire('boulangerie-vendeur') || '', statut: 'a_preparer' };
 }
 
 const articlesActifs = () => Donnees.articles.filter((a) => a.actif !== false);
+// Les articles les plus commandés ces 3 derniers mois, complétés par les grands classiques au début.
+const CLASSIQUES = ['BAGUETTE', 'FLUTE', 'BOULE', 'PAIN DU JOUR', 'PAIN SPECIAUX', 'FICELLE', 'PAIN DE MIE', 'CROISSANT', 'PAIN AU CHOCOLAT',
+  'PAIN AU RAISIN', 'POGNE 500G', 'POGNE 750G', 'POGNE 1KG', 'GATEAU INDIVIDUEL', 'TARTELETTE', 'TARTE 4PERS', 'TARTE 6/8PERS', 'VACHERIN 6PERS', 'VACHERIN 8PERS', 'QUICHE', 'PART DE PIZZA'];
+const NB_FAVORIS = 24;
+function articlesFavoris() {
+  const actifs = articlesActifs();
+  const parId = new Map(actifs.map((a) => [a.id, a]));
+  const depuis = plusJours(aujourdHui(), -90);
+  const score = new Map();
+  for (const c of Donnees.commandes) {
+    if (c.statut === 'annulee' || (c.retrait?.date || '') < depuis) continue;
+    for (const l of c.lignes) if (parId.has(l.articleId)) score.set(l.articleId, (score.get(l.articleId) || 0) + l.qte);
+  }
+  const liste = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => parId.get(id)).slice(0, NB_FAVORIS);
+  for (const nom of CLASSIQUES) {
+    if (liste.length >= NB_FAVORIS) break;
+    const a = actifs.find((x) => x.nom === nom);
+    if (a && !liste.includes(a)) liste.push(a);
+  }
+  return liste;
+}
 const rayons = () => {
   const ordre = ['BOULANGERIE', 'VIENNOISERIE', 'PATISSERIE', 'GATEAU DE VOYAGE', 'SNACKING', 'PIZZA', 'FORMULE', 'SNACK SUR PLACE', 'NOËL', 'PRESSE'];
   const tous = [...new Set(articlesActifs().map((a) => a.rayon || 'DIVERS'))];
@@ -840,15 +862,16 @@ const rayons = () => {
 
 function rendreCatalogue() {
   const rs = rayons();
-  if (rayonActif !== 'TOUS' && !rs.includes(rayonActif)) rayonActif = 'TOUS';
-  $('#puces-rayons').innerHTML = ['TOUS', ...rs].map((r) => `<button class="puce ${r === rayonActif ? 'actif' : ''}" data-r="${esc(r)}">${r === 'TOUS' ? 'Tout' : esc(nomRayon(r))}</button>`).join('');
+  if (!['TOUS', 'FAV'].includes(rayonActif) && !rs.includes(rayonActif)) rayonActif = 'FAV';
+  $('#puces-rayons').innerHTML = ['FAV', 'TOUS', ...rs].map((r) => `<button class="puce ${r === rayonActif ? 'actif' : ''}" data-r="${esc(r)}">${r === 'FAV' ? '⭐ Les plus pris' : r === 'TOUS' ? 'Tout' : esc(nomRayon(r))}</button>`).join('');
   const q = sansAccent($('#recherche-article').value.trim());
   let liste = articlesActifs();
   if (q) liste = liste.filter((a) => sansAccent(a.nom).includes(q));
+  else if (rayonActif === 'FAV') liste = articlesFavoris();
   else if (rayonActif !== 'TOUS') liste = liste.filter((a) => (a.rayon || 'DIVERS') === rayonActif);
   const qtes = {};
   brouillon.lignes.forEach((l) => { qtes[l.articleId] = (qtes[l.articleId] || 0) + l.qte; });
-  const montrerRayon = q || rayonActif === 'TOUS';
+  const montrerRayon = q || rayonActif === 'TOUS' || rayonActif === 'FAV';
   $('#grille-articles').innerHTML = liste.length ? liste.map((a) => `
     <button class="art" data-id="${esc(a.id)}">
       ${qtes[a.id] ? `<span class="qte">${qtes[a.id]}</span>` : ''}
@@ -862,8 +885,14 @@ $('#puces-rayons').addEventListener('click', (e) => {
   rayonActif = b.dataset.r; $('#recherche-article').value = ''; rendreCatalogue();
 });
 $('#recherche-article').addEventListener('input', rendreCatalogue);
+$('#recherche-article').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#grille-articles .art')?.click(); }
+  if (e.key === 'Escape') { e.target.value = ''; rendreCatalogue(); }
+});
 $('#grille-articles').addEventListener('click', async (e) => {
   const b = e.target.closest('.art'); if (!b) return;
+  const recherche = $('#recherche-article');
+  if (recherche.value) { recherche.value = ''; if (!matchMedia('(pointer: coarse)').matches) recherche.focus(); }
   const a = Donnees.articles.find((x) => x.id === b.dataset.id); if (!a) return;
   let prix = a.prix;
   if (!prix) {
@@ -887,7 +916,7 @@ function rendreLignes() {
       </div>
       ${l.note ? `<div class="notel">📝 ${esc(l.note)}</div>` : ''}
       <div class="actions-l"><button data-act="note">${l.note ? 'Modifier la précision' : '＋ Précision (cuisson, inscription…)'}</button><button data-act="qte">Quantité…</button><button data-act="suppr">Retirer</button></div>
-    </div>`).join('') : '<div class="vide" style="padding:16px">Touchez les articles à gauche pour les ajouter.</div>';
+    </div>`).join('') : '<div class="vide" style="padding:16px">Touchez les articles du catalogue pour les ajouter.</div>';
   const nb = b.lignes.reduce((s, l) => s + l.qte, 0);
   $('#nb-articles').textContent = nb ? `${nb} article${nb > 1 ? 's' : ''}` : '';
   majTotaux();
@@ -929,7 +958,7 @@ function lierChamp(sel, fn) { $(sel).addEventListener('input', (e) => { fn(e.tar
 lierChamp('#c-nom', (el) => { brouillon.client.nom = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-tel', (el) => { brouillon.client.tel = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-date', (el) => { brouillon.retrait.date = el.value; rendreRaccourcis(); });
-lierChamp('#c-heure', (el) => { brouillon.retrait.heure = el.value; });
+lierChamp('#c-heure', (el) => { brouillon.retrait.heure = el.value; rendreRaccourcis(); });
 lierChamp('#c-adresse', (el) => { brouillon.livraison = { adresse: el.value }; });
 $('#c-mode').addEventListener('click', (e) => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -957,7 +986,14 @@ function rendreRaccourcis() {
   const t = aujourdHui();
   const jours = [0, 1, 2, 3, 4].map((n) => plusJours(t, n));
   $('#raccourcis-date').innerHTML = jours.map((d, i) => `<button class="puce ${d === brouillon.retrait.date ? 'actif' : ''}" data-d="${d}">${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : jourCourt(d)}</button>`).join('');
+  $('#raccourcis-heure').innerHTML = HEURES_RAPIDES.map((h) => `<button class="puce ${h === brouillon.retrait.heure ? 'actif' : ''}" data-h="${h}">${h.replace(/^0/, '').replace(':00', 'h').replace(':', 'h')}</button>`).join('');
 }
+const HEURES_RAPIDES = ['07:30', '08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '16:00', '17:00', '18:00'];
+$('#raccourcis-heure').addEventListener('click', (e) => {
+  const b = e.target.closest('.puce'); if (!b) return;
+  brouillon.retrait.heure = brouillon.retrait.heure === b.dataset.h ? '' : b.dataset.h;
+  $('#c-heure').value = brouillon.retrait.heure; rendreRaccourcis();
+});
 $('#raccourcis-date').addEventListener('click', (e) => {
   const b = e.target.closest('.puce'); if (!b) return;
   brouillon.retrait.date = b.dataset.d; $('#c-date').value = b.dataset.d; rendreRaccourcis();
