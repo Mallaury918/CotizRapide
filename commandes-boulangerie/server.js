@@ -20,7 +20,7 @@ const SAUVEGARDES = path.join(DOSSIER, 'sauvegardes');
 
 fs.mkdirSync(SAUVEGARDES, { recursive: true });
 
-let etat = { rev: 0, compteur: 0, compteurDevis: 0, articles: null, reglages: null, commandes: [], devis: [] };
+let etat = { rev: 0, compteur: 0, compteurDevis: 0, compteurClients: 0, articles: null, reglages: null, commandes: [], devis: [], clients: [] };
 if (fs.existsSync(FICHIER)) {
   etat = { ...etat, ...JSON.parse(fs.readFileSync(FICHIER, 'utf8')) };
 }
@@ -72,11 +72,12 @@ const serveur = http.createServer(async (req, res) => {
       if (rev !== null && Number(rev) === etat.rev) return json(res, 200, { inchange: true, rev: etat.rev });
       return json(res, 200, etat);
     }
-    // Commandes et devis : même fonctionnement, chacun avec sa propre numérotation.
-    const mc = p.match(/^\/api\/(commandes|devis)(?:\/([\w-]+))?$/);
+    // Commandes, devis et clients : même fonctionnement, chacun avec sa propre numérotation.
+    const mc = p.match(/^\/api\/(commandes|devis|clients)(?:\/([\w-]+))?$/);
     if (mc) {
       const [, coll, id] = mc;
-      const cleCompteur = coll === 'devis' ? 'compteurDevis' : 'compteur';
+      const cleCompteur = { commandes: 'compteur', devis: 'compteurDevis', clients: 'compteurClients' }[coll];
+      etat[cleCompteur] = etat[cleCompteur] || 0;
       if (!Array.isArray(etat[coll])) etat[coll] = [];
       if (!id && req.method === 'POST') {
         const c = await lireCorps(req);
@@ -112,6 +113,8 @@ const serveur = http.createServer(async (req, res) => {
       etat.reglages = d.reglages || etat.reglages;
       etat.commandes = d.commandes || [];
       etat.devis = d.devis || [];
+      etat.clients = d.clients || [];
+      etat.compteurClients = Math.max(d.compteurClients || 0, maxNum(etat.clients));
       etat.compteur = Math.max(d.compteur || 0, maxNum(etat.commandes));
       etat.compteurDevis = Math.max(d.compteurDevis || 0, maxNum(etat.devis));
       enregistrer();

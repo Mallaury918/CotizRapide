@@ -91,6 +91,7 @@ textarea{resize:vertical}
 #suggestions-clients{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:240px;overflow:auto}
 #suggestions-clients button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-bottom:1px solid var(--fond)}
 #suggestions-clients button:hover{background:var(--fond)}
+#c-info-client{background:#fff8ec;border:1px solid #f0d9b5;border-radius:10px;padding:8px 10px;font-size:14px;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .bandeau-edition{background:#fdecd6;color:#8a4a06;border-radius:10px;padding:8px 10px;font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 
 /* Liste des commandes */
@@ -197,6 +198,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button data-vue="nouvelle" class="actif">＋ Nouvelle</button>
     <button data-vue="commandes">Commandes <span id="badge-rappel" class="pastille cache"></span></button>
     <button data-vue="production">Production</button>
+    <button data-vue="clients">Clients</button>
     <button data-vue="devis">Devis</button>
     <button data-vue="articles">Articles</button>
     <button data-vue="reglages">Réglages</button>
@@ -225,6 +227,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
           </div>
           <div id="suggestions-clients" class="cache"></div>
         </div>
+        <div id="c-info-client" class="cache"></div>
         <div class="grille2">
           <label class="champ">Date de retrait<input id="c-date" type="date"></label>
           <label class="champ">Heure<input id="c-heure" type="time" step="300"></label>
@@ -304,6 +307,21 @@ td.num,th.num{text-align:right;white-space:nowrap}
       <div class="liste-cmd" id="liste-devis"></div>
     </div>
     <div id="devis-edition" class="cache"></div>
+  </section>
+
+  <!-- CLIENTS -->
+  <section id="vue-clients" class="vue">
+    <div id="clients-liste-zone">
+      <div class="ligne-outils">
+        <input class="saisie" id="recherche-client" type="search" placeholder="🔎 Nom, téléphone, société, e-mail…" style="flex:1;min-width:200px">
+        <span id="nb-clients" style="color:var(--doux)"></span>
+        <button class="btn" id="btn-export-clients" title="Fichier lisible par Excel">⬇️ Exporter (Excel)</button>
+        <button class="btn" id="btn-recup-clients" title="Créer les fiches des clients des anciennes commandes">Récupérer depuis les commandes</button>
+        <button class="btn prim" id="btn-nouveau-client">＋ Nouveau client</button>
+      </div>
+      <div class="liste-cmd" id="liste-clients"></div>
+    </div>
+    <div id="client-fiche" class="cache"></div>
   </section>
 
   <!-- RÉGLAGES -->
@@ -396,7 +414,7 @@ const STATUTS = {
    Stockage : serveur du magasin si disponible, sinon cet appareil
    ========================================================= */
 const CLE_LOCALE = 'boulangerie-commandes-v1';
-const COMPTEURS = { commandes: 'compteur', devis: 'compteurDevis' };
+const COMPTEURS = { commandes: 'compteur', devis: 'compteurDevis', clients: 'compteurClients' };
 const REGLAGES_DEFAUT = {
   nom: 'Ma Boulangerie', adresse: '', telephone: '', email: '', siret: '', tvaIntra: '',
   piedBon: 'Merci de votre commande !',
@@ -405,7 +423,7 @@ const REGLAGES_DEFAUT = {
   conditionsDevis: "Devis gratuit. Commande confirmée à réception du devis signé avec la mention « Bon pour accord » et du versement de l'acompte. Solde à régler au retrait.",
 };
 const Donnees = {
-  mode: 'local', rev: -1, articles: [], commandes: [], devis: [], reglages: { ...REGLAGES_DEFAUT }, compteur: 0, compteurDevis: 0,
+  mode: 'local', rev: -1, articles: [], commandes: [], devis: [], clients: [], reglages: { ...REGLAGES_DEFAUT }, compteur: 0, compteurDevis: 0, compteurClients: 0,
 
   async demarrer() {
     if (location.protocol.startsWith('http')) {
@@ -432,14 +450,14 @@ const Donnees = {
 
   appliquer(e) {
     this.rev = e.rev ?? -1; this.articles = e.articles;
-    this.commandes = e.commandes || []; this.devis = e.devis || [];
+    this.commandes = e.commandes || []; this.devis = e.devis || []; this.clients = e.clients || [];
     this.reglages = { ...REGLAGES_DEFAUT, ...(e.reglages || {}) };
-    this.compteur = e.compteur || 0; this.compteurDevis = e.compteurDevis || 0;
+    this.compteur = e.compteur || 0; this.compteurDevis = e.compteurDevis || 0; this.compteurClients = e.compteurClients || 0;
   },
 
   sauverLocal() {
-    const { articles, commandes, devis, reglages, compteur, compteurDevis } = this;
-    localStorage.setItem(CLE_LOCALE, JSON.stringify({ articles, commandes, devis, reglages, compteur, compteurDevis }));
+    const { articles, commandes, devis, clients, reglages, compteur, compteurDevis, compteurClients } = this;
+    localStorage.setItem(CLE_LOCALE, JSON.stringify({ articles, commandes, devis, clients, reglages, compteur, compteurDevis, compteurClients }));
   },
 
   async api(methode, url, corps) {
@@ -514,6 +532,7 @@ const Donnees = {
         ...d, articles: d.articles || this.articles,
         compteur: Math.max(d.compteur || 0, maxNum(d.commandes || [])),
         compteurDevis: Math.max(d.compteurDevis || 0, maxNum(d.devis || [])),
+        compteurClients: Math.max(d.compteurClients || 0, maxNum(d.clients || [])),
       });
       this.sauverLocal();
     }
@@ -541,6 +560,7 @@ function afficherVue(v) {
   if (v === 'production') rendreProduction();
   if (v === 'articles') rendreAdmin();
   if (v === 'devis') rendreDevis();
+  if (v === 'clients') rendreClients();
   if (v === 'reglages') rendreReglages();
   if (v === 'nouvelle') rendreCatalogue();
   window.scrollTo(0, 0);
@@ -553,6 +573,7 @@ function surChangementDistant() {
   if (vueActive === 'articles' && !document.activeElement?.closest('.tab-articles')) rendreAdmin();
   if (vueActive === 'nouvelle') rendreCatalogue();
   if (vueActive === 'devis') rendreDevis();
+  if (vueActive === 'clients') rendreClients();
   if (vueActive === 'reglages') rendreReglages();
   majRappels();
 }
@@ -652,8 +673,8 @@ $('#lignes').addEventListener('click', async (e) => {
 
 // Champs client
 function lierChamp(sel, fn) { $(sel).addEventListener('input', (e) => { fn(e.target); majTotaux(); }); }
-lierChamp('#c-nom', (el) => { brouillon.client.nom = el.value; proposerClients(); });
-lierChamp('#c-tel', (el) => { brouillon.client.tel = el.value; proposerClients(); });
+lierChamp('#c-nom', (el) => { brouillon.client.nom = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
+lierChamp('#c-tel', (el) => { brouillon.client.tel = el.value; delete brouillon.client.id; majInfoClient(); proposerClients(); });
 lierChamp('#c-date', (el) => { brouillon.retrait.date = el.value; rendreRaccourcis(); });
 lierChamp('#c-heure', (el) => { brouillon.retrait.heure = el.value; });
 lierChamp('#c-note', (el) => { brouillon.note = el.value; });
@@ -671,32 +692,32 @@ $('#raccourcis-date').addEventListener('click', (e) => {
   brouillon.retrait.date = b.dataset.d; $('#c-date').value = b.dataset.d; rendreRaccourcis();
 });
 
-// Suggestions de clients déjà connus
-function clientsConnus() {
-  const m = new Map();
-  [...Donnees.commandes].sort((a, b) => (a.creeLe < b.creeLe ? 1 : -1)).forEach((c) => {
-    const cle = telPropre(c.client.tel) || sansAccent(c.client.nom);
-    if (cle && !m.has(cle)) m.set(cle, c.client);
-  });
-  return [...m.values()];
-}
+// Suggestions tirées du fichier clients
 function proposerClients() {
   const nom = sansAccent(brouillon.client.nom.trim()); const tel = telPropre(brouillon.client.tel);
   const box = $('#suggestions-clients');
   if (nom.length < 2 && tel.length < 3) return box.classList.add('cache');
-  const res = clientsConnus().filter((c) => (nom.length >= 2 && sansAccent(c.nom).includes(nom)) || (tel.length >= 3 && telPropre(c.tel).includes(tel)))
-    .filter((c) => !(sansAccent(c.nom) === nom && telPropre(c.tel) === tel)).slice(0, 6);
+  const res = Donnees.clients.filter((c) => (nom.length >= 2 && sansAccent(nomClient(c)).includes(nom)) || (tel.length >= 3 && telPropre(c.tel).includes(tel))).slice(0, 6);
   if (!res.length) return box.classList.add('cache');
-  box.innerHTML = res.map((c, i) => `<button data-i="${i}"><b>${esc(c.nom)}</b> ${c.tel ? '· ' + esc(c.tel) : ''}</button>`).join('');
+  box.innerHTML = res.map((c, i) => `<button data-i="${i}"><b>${esc(nomClient(c))}</b> ${c.tel ? '· ' + esc(c.tel) : ''}${c.note ? `<br><small style="color:var(--orange)">📝 ${esc(c.note)}</small>` : ''}</button>`).join('');
   box._res = res; box.classList.remove('cache');
 }
 $('#suggestions-clients').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const c = e.currentTarget._res[b.dataset.i];
-  brouillon.client = { nom: c.nom, tel: c.tel };
-  $('#c-nom').value = c.nom; $('#c-tel').value = c.tel;
-  e.currentTarget.classList.add('cache');
+  brouillon.client = { id: c.id, nom: c.nom || c.societe, tel: c.tel };
+  $('#c-nom').value = brouillon.client.nom; $('#c-tel').value = c.tel;
+  e.currentTarget.classList.add('cache'); majInfoClient();
 });
+function majInfoClient() {
+  const cl = brouillon.client.id && Donnees.clients.find((x) => x.id === brouillon.client.id);
+  const z = $('#c-info-client');
+  if (!cl) return z.classList.add('cache');
+  const s = statsClient(cl);
+  z.innerHTML = `<span>👤 Client connu · ${s.nb} commande${s.nb > 1 ? 's' : ''}${cl.note ? `<br><b style="color:var(--orange)">📝 ${esc(cl.note)}</b>` : ''}</span><button class="btn petit" data-fiche="${cl.id}">Fiche</button>`;
+  z.classList.remove('cache');
+}
+$('#c-info-client').addEventListener('click', (e) => { const b = e.target.closest('[data-fiche]'); if (b) ouvrirFicheClient(Donnees.clients.find((x) => x.id === b.dataset.fiche)); });
 document.addEventListener('click', (e) => { if (!e.target.closest('#suggestions-clients') && !e.target.closest('#c-nom,#c-tel')) $('#suggestions-clients').classList.add('cache'); });
 
 function remplirFormulaire() {
@@ -710,7 +731,7 @@ function remplirFormulaire() {
   else if (b.devisId) { const dv = Donnees.devis.find((x) => x.id === b.devisId); be.innerHTML = `<span>Commande à partir du devis ${dv ? numeroDevis(dv) : ''}</span><button class="btn petit" id="btn-annuler-edition">Annuler</button>`; be.classList.remove('cache'); }
   else be.classList.add('cache');
   $('#btn-enregistrer').textContent = b.id ? 'Enregistrer les modifications' : 'Enregistrer la commande';
-  rendreRaccourcis(); rendreLignes(); rendreCatalogue();
+  rendreRaccourcis(); rendreLignes(); rendreCatalogue(); majInfoClient();
 }
 $('#bandeau-edition').addEventListener('click', (e) => {
   if (e.target.id === 'btn-annuler-edition') { const retourDevis = !brouillon.id && brouillon.devisId; brouillon = brouillonVide(); remplirFormulaire(); afficherVue(retourDevis ? 'devis' : 'commandes'); }
@@ -730,6 +751,7 @@ $('#btn-enregistrer').addEventListener('click', async () => {
   try {
     const c = JSON.parse(JSON.stringify(b));
     c.client.nom = c.client.nom.trim(); c.client.tel = c.client.tel.trim();
+    try { c.client.id = await lierClient(c.client); } catch (err) { /* la commande passe avant la fiche client */ }
     let res;
     if (c.id) res = await Donnees.modifierCommande(c);
     else {
@@ -854,6 +876,7 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
       <span class="badge st-${c.statut}" style="font-size:14px">${STATUTS[c.statut]}</span>
     </div>
     <p style="font-size:18px;font-weight:700;color:var(--brun);margin:12px 0">Retrait : ${esc(jourLong(c.retrait.date))}${c.retrait.heure ? ' à ' + esc(c.retrait.heure.replace(':', 'h')) : ''}</p>
+    ${(() => { const cl = trouverClient(c.client); return cl && cl.note ? `<div class="bandeau-edition" style="margin-bottom:8px">👤 ${esc(cl.note)}</div>` : ''; })()}
     <table>
       <thead><tr><th class="num">Qté</th><th>Article</th><th class="num">P.U.</th><th class="num">Total</th></tr></thead>
       <tbody>${c.lignes.map((l) => `<tr><td class="num"><b>${l.qte}</b></td><td>${esc(l.nom)}${l.note ? `<div class="detail-notes">📝 ${esc(l.note)}</div>` : ''}</td><td class="num">${euros(l.prix)}</td><td class="num">${euros(l.prix * l.qte)}</td></tr>`).join('')}</tbody>
@@ -873,6 +896,7 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
       ${!c.payee && reste ? '<button class="btn" data-a="payee">💶 Marquer payée</button>' : ''}
       <button class="btn" data-a="imprimer">🖨️ Imprimer</button>
       <button class="btn" data-a="dupliquer">Refaire la même</button>
+      <button class="btn" data-a="fiche">👤 Fiche client</button>
       <button class="btn" data-a="modifier">✏️ Modifier</button>
       <button class="btn prim" data-a="fermer">Fermer</button>
     </div>
@@ -884,6 +908,11 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
     if (s) { await changerStatut(c, s.dataset.statut); return ouvrirCommande(c.id); }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     if (a === 'fermer') fermerFenetre();
+    if (a === 'fiche') {
+      let cl = trouverClient(c.client);
+      if (!cl) { try { await lierClient(c.client); } catch (err) { return toast('⚠️ ' + err.message); } cl = trouverClient(c.client); }
+      fermerFenetre(); ouvrirFicheClient(cl);
+    }
     if (a === 'imprimer') imprimerBons([c]);
     if (a === 'payee') { await Donnees.modifierCommande({ ...c, payee: true }); surChangementDistant(); ouvrirCommande(c.id); }
     if (a === 'modifier') { brouillon = JSON.parse(JSON.stringify(c)); brouillon.lignes.forEach((l) => { l.cle = l.cle || nouvelId(); }); fermerFenetre(); remplirFormulaire(); afficherVue('nouvelle'); }
@@ -1033,7 +1062,7 @@ $('#btn-reinit-articles').addEventListener('click', async () => {
   await Donnees.enregistrerArticles(Donnees.articlesDepart()); rendreAdmin(); toast("Articles d'origine remis");
 });
 $('#btn-export').addEventListener('click', () => {
-  const d = { version: 2, exporteLe: new Date().toISOString(), compteur: Donnees.compteur, compteurDevis: Donnees.compteurDevis, reglages: Donnees.reglages, articles: Donnees.articles, commandes: Donnees.commandes, devis: Donnees.devis };
+  const d = { version: 2, exporteLe: new Date().toISOString(), compteur: Donnees.compteur, compteurDevis: Donnees.compteurDevis, compteurClients: Donnees.compteurClients, clients: Donnees.clients, reglages: Donnees.reglages, articles: Donnees.articles, commandes: Donnees.commandes, devis: Donnees.devis };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
   a.download = `sauvegarde-commandes-${aujourdHui()}.json`; a.click();
@@ -1045,7 +1074,7 @@ $('#fichier-import').addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await fichier.text());
     if (!Array.isArray(d.commandes) || !Array.isArray(d.articles)) throw new Error('Ce fichier n\'est pas une sauvegarde valide');
-    if (!(await confirmer(`Restaurer cette sauvegarde (${d.commandes.length} commandes, ${(d.devis || []).length} devis, ${d.articles.length} articles) ?\nLes données actuelles seront remplacées.`, 'Restaurer'))) return;
+    if (!(await confirmer(`Restaurer cette sauvegarde (${d.commandes.length} commandes, ${(d.devis || []).length} devis, ${(d.clients || []).length} clients, ${d.articles.length} articles) ?\nLes données actuelles seront remplacées.`, 'Restaurer'))) return;
     await Donnees.restaurer(d); surChangementDistant(); toast('Sauvegarde restaurée');
   } catch (err) { toast('⚠️ ' + err.message); }
 });
@@ -1211,6 +1240,7 @@ function ouvrirDevis(d) {
     <div class="grille-devis" style="margin-bottom:12px">
       <div class="carte" style="padding:12px;display:flex;flex-direction:column;gap:8px">
         <h3 style="margin:0">Client</h3>
+        <div class="ajout-devis"><input class="saisie" id="dv-client-recherche" type="search" placeholder="🔎 Choisir un client du fichier (nom ou téléphone)…" autocomplete="off"><div class="menu cache" id="dv-client-menu"></div></div>
         <div class="grille2">${ch('client.nom', 'Nom', 'placeholder="Nom du client"')}${ch('client.societe', 'Société / association')}</div>
         <div class="grille2">${ch('client.tel', 'Téléphone', 'type="tel"')}${ch('client.email', 'E-mail', 'type="email"')}</div>
         <label class="champ">Adresse<textarea data-d="client.adresse" rows="2">${esc(d.client.adresse)}</textarea></label>
@@ -1285,6 +1315,7 @@ zoneDevis.addEventListener('input', (e) => {
   if (el.dataset.d) {
     const ch = el.dataset.d.split('.'); const cible = ch.length > 1 ? d[ch[0]] : d;
     cible[ch[ch.length - 1]] = el.type === 'number' ? Number(el.value) || 0 : el.value;
+    if (ch[0] === 'client' && ['nom', 'tel', 'societe'].includes(ch[1])) delete d.client.id;
     devisModifie = true;
     if (['remise', 'acomptePct'].includes(el.dataset.d)) rendreTotauxDevis();
   }
@@ -1296,6 +1327,7 @@ zoneDevis.addEventListener('input', (e) => {
     rendreTotauxDevis();
   }
   if (el.id === 'dv-recherche') menuArticlesDevis();
+  if (el.id === 'dv-client-recherche') menuClientsDevis();
 });
 zoneDevis.addEventListener('change', (e) => { if (e.target.dataset.l === 'tva') { e.target.dispatchEvent(new Event('input', { bubbles: true })); } });
 
@@ -1310,6 +1342,14 @@ function menuArticlesDevis() {
 
 zoneDevis.addEventListener('click', async (e) => {
   const d = devisEnCours; if (!d) return;
+  const choix = e.target.closest('[data-client]');
+  if (choix) {
+    const cl = Donnees.clients.find((x) => x.id === choix.dataset.client);
+    d.client = { id: cl.id, nom: cl.nom, societe: cl.societe, tel: cl.tel, email: cl.email, adresse: cl.adresse };
+    for (const k of ['nom', 'societe', 'tel', 'email', 'adresse']) $(`[data-d="client.${k}"]`).value = cl[k] || '';
+    $('#dv-client-recherche').value = ''; $('#dv-client-menu').classList.add('cache'); devisModifie = true;
+    return;
+  }
   const art = e.target.closest('[data-art]');
   if (art) {
     const a = Donnees.articles.find((x) => x.id === art.dataset.art);
@@ -1350,7 +1390,7 @@ zoneDevis.addEventListener('click', async (e) => {
   }
   if (a === 'commande') transformerEnCommande();
 });
-document.addEventListener('click', (e) => { if (!e.target.closest('.ajout-devis')) $('#dv-menu')?.classList.add('cache'); });
+document.addEventListener('click', (e) => { if (!e.target.closest('.ajout-devis')) { $('#dv-menu')?.classList.add('cache'); $('#dv-client-menu')?.classList.add('cache'); } });
 
 async function enregistrerDevis() {
   const d = devisEnCours;
@@ -1359,6 +1399,7 @@ async function enregistrerDevis() {
   if (d.id && !devisModifie) return true;
   try {
     const c = JSON.parse(JSON.stringify(d));
+    try { c.client.id = await lierClient(c.client); } catch (err) { /* le devis passe avant la fiche client */ }
     let res;
     if (c.id) res = await Donnees.modifier('devis', c);
     else { c.id = nouvelId(); c.creeLe = new Date().toISOString(); c.modifieLe = c.creeLe; res = await Donnees.ajouter('devis', c); }
@@ -1376,7 +1417,7 @@ async function transformerEnCommande() {
   const remise = (Number(d.remise) || 0) / 100;
   brouillon = brouillonVide();
   brouillon.devisId = d.id;
-  brouillon.client = { nom: d.client.nom || d.client.societe, tel: d.client.tel };
+  brouillon.client = { id: d.client.id, nom: d.client.nom || d.client.societe, tel: d.client.tel };
   if (d.dateEvenement) brouillon.retrait.date = d.dateEvenement;
   brouillon.retrait.heure = d.heure || '';
   brouillon.note = [`Devis ${numeroDevis(d)}`, d.objet, d.note].filter(Boolean).join(' – ');
@@ -1418,6 +1459,186 @@ function imprimerDevis(d) {
     <div class="signature"><div>Date et signature du client,<br>précédées de la mention « Bon pour accord »</div><div>${esc(r.nom)}</div></div>
   </div>`;
   window.print();
+}
+
+/* =========================================================
+   Fichier clients
+   ========================================================= */
+let ficheClient = null, ficheModifiee = false;
+
+function trouverClient(c) {
+  const tel = telPropre(c.tel); const nom = sansAccent((c.nom || '').trim()); const soc = sansAccent((c.societe || '').trim());
+  if (c.id) { const parId = Donnees.clients.find((x) => x.id === c.id); if (parId) return parId; }
+  if (tel.length >= 6) { const parTel = Donnees.clients.find((x) => telPropre(x.tel) === tel); if (parTel) return parTel; }
+  if (nom) return Donnees.clients.find((x) => sansAccent(x.nom) === nom && (!soc || !x.societe || sansAccent(x.societe) === soc) && (!tel || !x.tel));
+  if (soc) return Donnees.clients.find((x) => !x.nom && sansAccent(x.societe) === soc);
+  return null;
+}
+
+// Retrouve la fiche du client (ou la crée) et complète les infos manquantes. Renvoie son id.
+async function lierClient(c) {
+  if (!(c.nom || '').trim() && !(c.societe || '').trim()) return null;
+  const existant = trouverClient(c);
+  if (existant) {
+    const maj = { ...existant }; let change = false;
+    for (const k of ['tel', 'email', 'adresse', 'societe']) if (!maj[k] && c[k]) { maj[k] = c[k].trim(); change = true; }
+    if (change) await Donnees.modifier('clients', maj);
+    return existant.id;
+  }
+  const nouveau = { id: nouvelId(), nom: (c.nom || '').trim(), societe: (c.societe || '').trim(), tel: (c.tel || '').trim(), email: (c.email || '').trim(), adresse: (c.adresse || '').trim(), note: '', creeLe: new Date().toISOString() };
+  return (await Donnees.ajouter('clients', nouveau)).id;
+}
+
+const memeClient = (cl, c) => c.id ? c.id === cl.id
+  : (telPropre(cl.tel).length >= 6 && telPropre(c.tel) === telPropre(cl.tel)) || (!!cl.nom && sansAccent((c.nom || '').trim()) === sansAccent(cl.nom));
+const commandesDuClient = (cl) => Donnees.commandes.filter((c) => memeClient(cl, c.client)).sort((a, b) => (b.retrait.date || '').localeCompare(a.retrait.date || ''));
+const devisDuClient = (cl) => Donnees.devis.filter((d) => memeClient(cl, d.client)).sort((a, b) => (b.creeLe || '').localeCompare(a.creeLe || ''));
+const nomClient = (cl) => [cl.nom, cl.societe].filter(Boolean).join(' – ') || '(sans nom)';
+
+function statsClient(cl) {
+  const cmds = commandesDuClient(cl).filter((c) => c.statut !== 'annulee');
+  return { nb: cmds.length, total: arrondi(cmds.reduce((s, c) => s + totalCommande(c), 0)), derniere: cmds[0]?.retrait.date || null };
+}
+
+function rendreClients() {
+  if (ficheClient) return;
+  $('#clients-liste-zone').classList.remove('cache'); $('#client-fiche').classList.add('cache');
+  const q = sansAccent($('#recherche-client').value.trim()); const qt = telPropre($('#recherche-client').value);
+  const liste = Donnees.clients.filter((cl) => !q || sansAccent([cl.nom, cl.societe, cl.email, cl.note].join(' ')).includes(q) || (qt.length >= 3 && telPropre(cl.tel).includes(qt)))
+    .sort((a, b) => nomClient(a).localeCompare(nomClient(b), 'fr'));
+  $('#nb-clients').textContent = `${Donnees.clients.length} client${Donnees.clients.length > 1 ? 's' : ''}`;
+  $('#liste-clients').innerHTML = liste.length ? liste.map((cl) => {
+    const s = statsClient(cl);
+    return `<article class="cmd carte" data-id="${cl.id}">
+      <div class="tete"><div><div class="client">${esc(nomClient(cl))}</div>
+        <div style="font-size:13px;color:var(--doux)">${[cl.tel, cl.email].filter(Boolean).map(esc).join(' · ') || 'Pas de coordonnées'}</div></div>
+        <span class="badge st-prete">${s.nb} commande${s.nb > 1 ? 's' : ''}</span></div>
+      ${cl.note ? `<div class="detail-notes">📝 ${esc(cl.note)}</div>` : ''}
+      <div class="bas"><div class="argent">${s.nb ? `Total <b>${euros(s.total)}</b> · dernière : ${esc(jourCourt(s.derniere))}` : 'Aucune commande'}</div></div>
+    </article>`;
+  }).join('') : `<div class="vide" style="grid-column:1/-1">${Donnees.clients.length ? 'Aucun client trouvé.' : 'Aucun client pour le moment. Les clients sont ajoutés automatiquement à chaque commande ou devis, ou avec « Nouveau client ».'}</div>`;
+}
+$('#recherche-client').addEventListener('input', rendreClients);
+$('#btn-nouveau-client').addEventListener('click', () => ouvrirFicheClient({ id: null, nom: '', societe: '', tel: '', email: '', adresse: '', note: '' }));
+$('#liste-clients').addEventListener('click', (e) => { const c = e.target.closest('.cmd'); if (c) ouvrirFicheClient(Donnees.clients.find((x) => x.id === c.dataset.id)); });
+
+function ouvrirFicheClient(cl) {
+  afficherVue('clients');
+  ficheClient = JSON.parse(JSON.stringify(cl)); ficheModifiee = false;
+  $('#clients-liste-zone').classList.add('cache');
+  const z = $('#client-fiche'); z.classList.remove('cache');
+  const ch = (k, label, attrs = '') => `<label class="champ">${label}<input data-f="${k}" value="${esc(cl[k])}" ${attrs}></label>`;
+  const s = cl.id ? statsClient(cl) : null;
+  const cmds = cl.id ? commandesDuClient(cl) : []; const dvs = cl.id ? devisDuClient(cl) : [];
+  z.innerHTML = `
+    <div class="ligne-outils">
+      <button class="btn" data-a="retour">← Liste des clients</button>
+      <h2 style="margin:0 8px;font-size:20px">${cl.id ? esc(nomClient(cl)) : 'Nouveau client'}</h2>
+      <span style="flex:1"></span>
+      ${cl.id ? '<button class="btn" data-a="commande">＋ Commande</button><button class="btn" data-a="devis">＋ Devis</button>' : ''}
+      <button class="btn prim" data-a="enregistrer">Enregistrer</button>
+    </div>
+    <div class="grille-devis">
+      <div class="carte" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+        <div class="grille2">${ch('nom', 'Nom', 'placeholder="Ex : Martin Sophie"')}${ch('societe', 'Société / association')}</div>
+        <div class="grille2">${ch('tel', 'Téléphone', 'type="tel" inputmode="tel"')}${ch('email', 'E-mail', 'type="email"')}</div>
+        <label class="champ">Adresse<textarea data-f="adresse" rows="2">${esc(cl.adresse)}</textarea></label>
+        <label class="champ">Remarques (allergies, habitudes, préférences…)<textarea data-f="note" rows="3" placeholder="Ex : allergique aux fruits à coque, baguette pas trop cuite, commande tous les dimanches…">${esc(cl.note)}</textarea></label>
+      </div>
+      ${s ? `<div class="carte" style="padding:12px">
+        <div class="totaux" style="border:0;padding:0">
+          <div class="l"><span>Commandes</span><b>${s.nb}</b></div>
+          <div class="l"><span>Total des commandes</span><b>${euros(s.total)}</b></div>
+          <div class="l"><span>Panier moyen</span><b>${s.nb ? euros(s.total / s.nb) : '—'}</b></div>
+          <div class="l"><span>Dernière commande</span><b>${s.derniere ? esc(jourCourt(s.derniere)) : '—'}</b></div>
+          <div class="l"><span>Devis</span><b>${dvs.length}</b></div>
+          <div class="l" style="color:var(--doux)"><span>Fiche créée le</span><span>${cl.creeLe ? new Date(cl.creeLe).toLocaleDateString('fr-FR') : '—'}</span></div>
+        </div></div>` : ''}
+    </div>
+    ${cl.id ? `<div class="carte" style="padding:12px;margin-top:12px;overflow-x:auto">
+      <h3 style="margin-top:0">Historique des commandes</h3>
+      ${cmds.length ? `<table><thead><tr><th>Retrait</th><th>N°</th><th>Articles</th><th class="num">Total</th><th>Statut</th></tr></thead><tbody>
+        ${cmds.map((c) => `<tr data-cmd="${c.id}" style="cursor:pointer"><td>${esc(jourCourt(c.retrait.date))}</td><td>${c.numero}</td><td>${resumeLignes(c, 3)}</td><td class="num">${euros(totalCommande(c))}</td><td><span class="badge st-${c.statut}">${STATUTS[c.statut]}</span></td></tr>`).join('')}
+      </tbody></table>` : '<p style="color:var(--doux)">Aucune commande.</p>'}
+      ${dvs.length ? `<h3>Devis</h3><table><tbody>${dvs.map((d) => `<tr data-dv="${d.id}" style="cursor:pointer"><td>${numeroDevis(d)}</td><td>${esc(d.objet || '')}</td><td class="num">${euros(calculDevis(d).ttc)}</td><td><span class="badge st-${d.statut}">${STATUTS_DEVIS[d.statut]}</span></td></tr>`).join('')}</tbody></table>` : ''}
+    </div>
+    <div style="margin-top:12px"><button class="btn rouge" data-a="supprimer">Supprimer la fiche</button></div>` : ''}`;
+  window.scrollTo(0, 0);
+}
+
+$('#client-fiche').addEventListener('input', (e) => { const k = e.target.dataset.f; if (k && ficheClient) { ficheClient[k] = e.target.value; ficheModifiee = true; } });
+$('#client-fiche').addEventListener('click', async (e) => {
+  const cl = ficheClient; if (!cl) return;
+  const cmd = e.target.closest('[data-cmd]'); if (cmd) return ouvrirCommande(cmd.dataset.cmd);
+  const dv = e.target.closest('[data-dv]');
+  if (dv) { const d = Donnees.devis.find((x) => x.id === dv.dataset.dv); ficheClient = null; afficherVue('devis'); return ouvrirDevis(JSON.parse(JSON.stringify(d))); }
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  if (a === 'retour') {
+    if (ficheModifiee && !(await confirmer('Quitter sans enregistrer la fiche ?', 'Quitter'))) return;
+    ficheClient = null; rendreClients();
+  }
+  if (a === 'enregistrer' && await enregistrerFicheClient()) { toast('Fiche client enregistrée'); ficheClient = null; rendreClients(); }
+  if (a === 'commande') {
+    if (!(await enregistrerFicheClient())) return;
+    brouillon = brouillonVide(); brouillon.client = { id: cl.id, nom: cl.nom || cl.societe, tel: cl.tel };
+    ficheClient = null; remplirFormulaire(); afficherVue('nouvelle');
+  }
+  if (a === 'devis') {
+    if (!(await enregistrerFicheClient())) return;
+    const d = devisVide(); d.client = { id: cl.id, nom: cl.nom, societe: cl.societe, tel: cl.tel, email: cl.email, adresse: cl.adresse };
+    ficheClient = null; devisEnCours = null; afficherVue('devis'); ouvrirDevis(d); devisModifie = true;
+  }
+  if (a === 'supprimer') {
+    if (!(await confirmer(`Supprimer la fiche de ${nomClient(cl)} ?\n(Ses commandes et devis sont conservés.)`, 'Supprimer'))) return;
+    await Donnees.supprimer('clients', cl.id); ficheClient = null; rendreClients(); toast('Fiche supprimée');
+  }
+});
+
+async function enregistrerFicheClient() {
+  const cl = ficheClient;
+  if (!cl.nom.trim() && !cl.societe.trim()) { toast('Indiquez un nom'); $('[data-f="nom"]').focus(); return false; }
+  for (const k of ['nom', 'societe', 'tel', 'email', 'adresse', 'note']) cl[k] = (cl[k] || '').trim();
+  if (!cl.id) {
+    const doublon = trouverClient({ ...cl, id: null });
+    if (doublon && !(await confirmer(`Une fiche existe déjà : ${nomClient(doublon)}${doublon.tel ? ' (' + doublon.tel + ')' : ''}.\nCréer quand même une nouvelle fiche ?`, 'Créer'))) return false;
+  }
+  if (cl.id && !ficheModifiee) return true;
+  try {
+    if (cl.id) await Donnees.modifier('clients', cl);
+    else { cl.id = nouvelId(); cl.creeLe = new Date().toISOString(); ficheClient = await Donnees.ajouter('clients', cl); }
+    ficheModifiee = false; return true;
+  } catch (err) { toast('⚠️ ' + err.message); return false; }
+}
+
+$('#btn-recup-clients').addEventListener('click', async () => {
+  const avant = Donnees.clients.length;
+  try {
+    for (const c of [...Donnees.commandes, ...Donnees.devis]) if (!trouverClient({ ...c.client, id: null })) await lierClient({ ...c.client, id: null });
+  } catch (err) { toast('⚠️ ' + err.message); }
+  rendreClients(); toast(`${Donnees.clients.length - avant} fiche(s) créée(s) à partir des commandes et devis`);
+});
+
+$('#btn-export-clients').addEventListener('click', () => {
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+  const lignes = [['Nom', 'Société', 'Téléphone', 'E-mail', 'Adresse', 'Remarques', 'Nb commandes', 'Total commandes (€)', 'Dernière commande']];
+  [...Donnees.clients].sort((a, b) => nomClient(a).localeCompare(nomClient(b), 'fr')).forEach((cl) => {
+    const s = statsClient(cl);
+    lignes.push([cl.nom, cl.societe, cl.tel, cl.email, cl.adresse, cl.note, s.nb, String(s.total).replace('.', ','), s.derniere ? new Date(s.derniere + 'T12:00').toLocaleDateString('fr-FR') : '']);
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lignes.map((l) => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `clients-${aujourdHui()}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+// Choix d'un client existant dans un devis
+function menuClientsDevis() {
+  const champ = $('#dv-client-recherche'); const menu = $('#dv-client-menu');
+  const q = sansAccent(champ.value.trim()); const qt = telPropre(champ.value);
+  if (q.length < 2) return menu.classList.add('cache');
+  const res = Donnees.clients.filter((cl) => sansAccent(nomClient(cl)).includes(q) || (qt.length >= 3 && telPropre(cl.tel).includes(qt))).slice(0, 8);
+  menu.innerHTML = res.length ? res.map((cl) => `<button data-client="${cl.id}"><span><b>${esc(nomClient(cl))}</b></span><span style="color:var(--doux)">${esc(cl.tel || '')}</span></button>`).join('') : '<div style="padding:10px;color:var(--doux)">Aucun client trouvé – remplissez les champs ci-dessous.</div>';
+  menu.classList.remove('cache');
 }
 
 /* =========================================================

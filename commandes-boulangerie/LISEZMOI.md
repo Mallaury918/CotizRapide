@@ -12,6 +12,10 @@ Application web interne pour prendre les commandes clients sur tablette ou PC, s
   recherche par nom, téléphone, n° ou article. Modifier, refaire la même commande, imprimer le bon.
 - **Production** : total à préparer par article et par rubrique pour un jour, avec les précisions. Impression
   du récap et de tous les bons du jour.
+- **Clients** : fichier clients (nom, société, téléphone, e-mail, adresse, remarques comme les allergies).
+  Une fiche est créée automatiquement à chaque nouvelle commande ou devis ; un client connu est proposé dès
+  qu'on tape son nom ou son téléphone, avec ses remarques. La fiche montre l'historique des commandes et devis,
+  le total et le panier moyen. Export vers Excel (CSV).
 - **Devis** : client (nom, société, adresse…), objet, date de l'événement, lignes du catalogue ou lignes libres,
   remise, acompte demandé, détail HT / TVA / TTC, statut (brouillon, envoyé, accepté, refusé). Impression A4
   (ou « Enregistrer en PDF » depuis la fenêtre d'impression) avec zone « Bon pour accord ». Un devis accepté se
