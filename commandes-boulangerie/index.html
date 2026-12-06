@@ -15,7 +15,7 @@
   --r:14px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
+html,body{margin:0}html{height:100%}body{min-height:100%}
 body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fond);color:var(--texte);-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -90,6 +90,7 @@ textarea{resize:vertical}
 .case input{width:24px;height:24px;accent-color:var(--vert)}
 .raccourcis{display:flex;gap:6px;flex-wrap:wrap}
 .oblig{color:#b3261e}
+.vendeurs .puce{min-width:64px;min-height:44px;font-size:16px;font-weight:700}
 input.manque,input.manque:focus{border-color:#b3261e!important;outline-color:#b3261e;box-shadow:0 0 0 3px #b3261e33}
 .raccourcis .puce{padding:6px 12px;min-height:38px;font-size:13px}
 .barre-enreg{position:sticky;bottom:-12px;margin:0 -12px -12px;padding:10px 12px 12px;background:var(--carte);border-top:1px solid var(--bord);display:flex;gap:8px;border-radius:0 0 var(--r) var(--r)}
@@ -328,7 +329,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
             <label class="case"><input type="checkbox" id="c-payee"> Déjà payée</label>
           </div>
           <div class="l"><span>Reste à payer</span><b id="t-reste">0,00 €</b></div>
-          <label class="champ">Prise par (initiales)<input id="c-vendeur" maxlength="12" placeholder="Ex : ML"></label>
+          <div class="champ"><span>Prise par</span><div class="raccourcis vendeurs" id="c-vendeurs"></div></div>
         </div>
         <div class="barre-enreg">
           <button class="btn rouge" id="btn-vider" title="Tout effacer">Effacer</button>
@@ -982,7 +983,19 @@ function majMode() {
 }
 lierChamp('#c-note', (el) => { brouillon.note = el.value; });
 lierChamp('#c-acompte', (el) => { brouillon.acompte = arrondi(el.value); });
-lierChamp('#c-vendeur', (el) => { brouillon.vendeur = el.value; Stock.ecrire('boulangerie-vendeur', el.value); });
+// Initiales de la personne qui prend la commande (mémorisées sur l'appareil).
+const VENDEURS = ['KG', 'NG', 'MG', 'GGP'];
+function rendreVendeurs() {
+  const v = brouillon.vendeur || '';
+  const liste = v && !VENDEURS.includes(v) ? [...VENDEURS, v] : VENDEURS;
+  $('#c-vendeurs').innerHTML = liste.map((x) => `<button type="button" class="puce ${x === v ? 'actif' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+}
+$('#c-vendeurs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  brouillon.vendeur = brouillon.vendeur === b.dataset.v ? '' : b.dataset.v;
+  Stock.ecrire('boulangerie-vendeur', brouillon.vendeur);
+  rendreVendeurs();
+});
 $('#c-payee').addEventListener('change', (e) => { brouillon.payee = e.target.checked; majTotaux(); });
 
 function rendreRaccourcis() {
@@ -1036,7 +1049,7 @@ function remplirFormulaire() {
   $('#c-date').value = b.retrait.date; $('#c-heure').value = b.retrait.heure;
   b.mode = b.mode || 'retrait'; b.livraison = b.livraison || { adresse: '' }; $('#c-adresse').value = b.livraison.adresse || ''; majMode();
   $('#c-note').value = b.note; $('#c-acompte').value = b.acompte || '';
-  $('#c-payee').checked = !!b.payee; $('#c-vendeur').value = b.vendeur || '';
+  $('#c-payee').checked = !!b.payee; rendreVendeurs();
   const be = $('#bandeau-edition');
   if (b.id) { be.innerHTML = `<span>Modification de la commande n° ${b.numero}</span><button class="btn petit" id="btn-annuler-edition">Annuler</button>`; be.classList.remove('cache'); }
   else if (b.devisId) { const dv = Donnees.devis.find((x) => x.id === b.devisId); be.innerHTML = `<span>Commande à partir du devis ${dv ? numeroDevis(dv) : ''}</span><button class="btn petit" id="btn-annuler-edition">Annuler</button>`; be.classList.remove('cache'); }
