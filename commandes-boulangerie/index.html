@@ -150,6 +150,13 @@ td.num,th.num{text-align:right;white-space:nowrap}
 #rappel button{border:1px solid #f0c98c;background:#fff;border-radius:10px;padding:6px 10px;white-space:nowrap;font-size:14px;min-height:40px}
 #rappel button.retard{border-color:var(--rouge);color:var(--rouge);font-weight:700}
 .cmd.bientot{box-shadow:0 0 0 2px var(--orange)}
+.plage{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bord)}
+.plage select{font-weight:700;min-height:44px}
+.plage input[type=time]{min-height:44px;width:auto}
+.plage .jours{display:flex;gap:4px}
+.plage .jours label{display:flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;border:1px solid var(--bord);border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;user-select:none}
+.plage .jours input{display:none}
+.plage .jours label:has(input:checked){background:var(--brun);color:#fff;border-color:var(--brun)}
 .grille-reglages{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .st-brouillon{background:#eee6da;color:#5c4a38}
 .st-envoye{background:#dbeefe;color:#1d4e7a}
@@ -424,6 +431,10 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <label class="champ">N° TVA intracommunautaire<input data-r="tvaIntra"></label>
         <label class="champ">Message en bas des bons<input data-r="piedBon"></label>
       </div>
+      <h3>Initiales cochées automatiquement</h3>
+      <p style="color:var(--doux);margin-top:0">À chaque nouvelle commande, les initiales de la personne de service sont cochées d'office (on peut toujours en toucher d'autres). En dehors de ces horaires, ce sont les dernières initiales utilisées sur l'appareil.</p>
+      <div id="planning"></div>
+      <button class="btn petit" id="btn-ajout-plage" style="margin-top:8px">＋ Ajouter un horaire</button>
       <h3>Rappel des commandes</h3>
       <div class="grille-reglages">
         <label class="champ">Prévenir quand le retrait est dans (minutes)<input data-r="delaiRappel" type="number" min="5" step="5"></label>
@@ -523,6 +534,13 @@ const REGLAGES_DEFAUT = {
   nom: 'Ma Boulangerie', adresse: '', telephone: '', email: '', siret: '', tvaIntra: '',
   piedBon: 'Merci de votre commande !',
   delaiRappel: 60,
+  // Initiales cochées d'office selon le jour (0 = dimanche … 6 = samedi) et l'heure (début incluse, fin exclue).
+  planning: [
+    { v: 'KG', jours: [1, 2, 4, 5], de: '06:00', a: '12:00' },
+    { v: 'KG', jours: [6], de: '06:00', a: '14:00' },
+    { v: 'NG', jours: [1, 2, 4, 5], de: '12:00', a: '18:00' },
+    { v: 'MG', jours: [0], de: '07:00', a: '12:00' },
+  ],
   validiteDevis: 30, acompteDevis: 30,
   conditionsDevis: "Devis gratuit. Commande confirmée à réception du devis signé avec la mention « Bon pour accord » et du versement de l'acompte. Solde à régler au retrait.",
 };
@@ -834,8 +852,22 @@ let brouillon = null;     // commande en cours de saisie
 let rayonActif = 'FAV';
 
 function brouillonVide() {
-  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: Stock.lire('boulangerie-vendeur') || '', statut: 'a_preparer' };
+  const prevu = vendeurPrevu();
+  return { id: null, client: { nom: '', tel: '' }, retrait: { date: plusJours(aujourdHui(), 1), heure: '' }, mode: 'retrait', livraison: { adresse: '' }, lignes: [], note: '', acompte: 0, payee: false, vendeur: prevu || Stock.lire('boulangerie-vendeur') || '', vendeurAuto: true, statut: 'a_preparer' };
 }
+// Initiales de la personne de service maintenant, d'après le planning des Réglages.
+function vendeurPrevu(quand = new Date()) {
+  const jour = quand.getDay();
+  const hm = String(quand.getHours()).padStart(2, '0') + ':' + String(quand.getMinutes()).padStart(2, '0');
+  const p = (Donnees.reglages.planning || []).find((x) => x.v && (x.jours || []).includes(jour) && x.de <= hm && hm < x.a);
+  return p ? p.v : '';
+}
+// Changement d'équipe pendant que l'écran reste ouvert : on suit le planning tant que personne n'a choisi à la main.
+setInterval(() => {
+  if (!brouillon || brouillon.id || !brouillon.vendeurAuto) return;
+  const v = vendeurPrevu();
+  if (v && v !== brouillon.vendeur) { brouillon.vendeur = v; rendreVendeurs(); }
+}, 60000);
 
 const articlesActifs = () => Donnees.articles.filter((a) => a.actif !== false);
 // Les articles les plus commandés ces 3 derniers mois, complétés par les grands classiques au début.
@@ -995,6 +1027,7 @@ function rendreVendeurs() {
 $('#c-vendeurs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return;
   brouillon.vendeur = brouillon.vendeur === b.dataset.v ? '' : b.dataset.v;
+  brouillon.vendeurAuto = false;
   Stock.ecrire('boulangerie-vendeur', brouillon.vendeur);
   $('#c-vendeurs').classList.remove('manque');
   rendreVendeurs();
@@ -1086,6 +1119,7 @@ $('#btn-enregistrer').addEventListener('click', async () => {
   const bouton = $('#btn-enregistrer'); bouton.disabled = true;
   try {
     const c = JSON.parse(JSON.stringify(b));
+    delete c.vendeurAuto;
     c.client.nom = c.client.nom.trim(); c.client.tel = c.client.tel.trim();
     if (c.mode !== 'livraison') c.livraison = { adresse: '' }; else c.livraison.adresse = c.livraison.adresse.trim();
     try { c.client.id = await lierClient(c.mode === 'livraison' ? { ...c.client, adresse: c.livraison.adresse } : c.client); } catch (err) { /* la commande passe avant la fiche client */ }
@@ -1507,12 +1541,47 @@ function rendreReglages() {
   $$('#vue-reglages [data-r]').forEach((el) => { if (document.activeElement !== el) el.value = r[el.dataset.r] ?? ''; });
   const nbC = Donnees.commandes.length, nbD = Donnees.devis.length;
   majSecurite();
+  if (!document.activeElement?.closest('#planning')) rendrePlanning();
   $('#info-stockage').textContent = Donnees.mode === 'nuage'
     ? `Les données (${nbC} commandes, ${nbD} devis, ${Donnees.clients.length} clients) sont enregistrées en ligne sur votre espace Claude et partagées en direct entre vos appareils. Téléchargez quand même une sauvegarde de temps en temps.`
     : Donnees.mode === 'serveur'
     ? `Les données (${nbC} commandes, ${nbD} devis) sont partagées par le serveur du magasin, qui en fait aussi une copie chaque jour. Une sauvegarde manuelle de temps en temps sur une clé USB reste conseillée.`
     : `Mode « cet appareil » : les ${nbC} commandes et ${nbD} devis sont enregistrés uniquement dans ce navigateur. Téléchargez une sauvegarde régulièrement, et lancez le serveur du magasin pour partager les données entre tablettes et PC.`;
 }
+const JOURS_SEMAINE = [[1, 'L'], [2, 'Ma'], [3, 'Me'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];
+const NOMS_JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+function rendrePlanning() {
+  const pl = Donnees.reglages.planning || [];
+  $('#planning').innerHTML = pl.map((x) => `<div class="plage">
+      <select data-p="v" aria-label="Initiales">${[...new Set([...VENDEURS, x.v])].map((v) => `<option ${v === x.v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <div class="jours">${JOURS_SEMAINE.map(([n, l]) => `<label title="${NOMS_JOURS[n]}"><input type="checkbox" data-j="${n}" ${(x.jours || []).includes(n) ? 'checked' : ''}>${l}</label>`).join('')}</div>
+      <span>de</span><input type="time" data-p="de" value="${esc(x.de)}"><span>à</span><input type="time" data-p="a" value="${esc(x.a)}">
+      <button class="btn petit rouge" data-suppr-plage title="Supprimer cet horaire">✕</button>
+    </div>`).join('') || '<p style="color:var(--doux)">Aucun horaire : les dernières initiales utilisées restent cochées.</p>';
+}
+async function enregistrerPlanning(planning) {
+  try { await Donnees.enregistrerReglages({ ...Donnees.reglages, planning }); toast('Horaires enregistrés'); }
+  catch (err) { toast('⚠️ ' + err.message); }
+}
+function lirePlanning() {
+  return [...document.querySelectorAll('#planning .plage')].map((el) => ({
+    v: el.querySelector('[data-p="v"]').value,
+    jours: [...el.querySelectorAll('[data-j]')].filter((c) => c.checked).map((c) => Number(c.dataset.j)),
+    de: el.querySelector('[data-p="de"]').value || '00:00',
+    a: el.querySelector('[data-p="a"]').value || '23:59',
+  }));
+}
+document.getElementById('planning').addEventListener('change', (e) => { e.stopPropagation(); enregistrerPlanning(lirePlanning()); });
+document.getElementById('planning').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-suppr-plage]'); if (!b) return;
+  const i = [...document.querySelectorAll('#planning .plage')].indexOf(b.closest('.plage'));
+  const pl = lirePlanning(); pl.splice(i, 1);
+  await enregistrerPlanning(pl); rendrePlanning();
+});
+document.getElementById('btn-ajout-plage').addEventListener('click', async () => {
+  await enregistrerPlanning([...lirePlanning(), { v: VENDEURS[0], jours: [], de: '06:00', a: '12:00' }]);
+  rendrePlanning();
+});
 async function majSecurite() {
   const b = $('#bloc-securite');
   b.classList.toggle('cache', Donnees.mode !== 'serveur');
