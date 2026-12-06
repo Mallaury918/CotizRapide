@@ -90,6 +90,12 @@ textarea{resize:vertical}
 .case input{width:24px;height:24px;accent-color:var(--vert)}
 .raccourcis{display:flex;gap:6px;flex-wrap:wrap}
 .oblig{color:#b3261e}
+.fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
+.fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
+.fen-code .points span.plein{background:var(--brun)}
+.code-err{text-align:center;color:#b3261e;font-weight:700;min-height:1.3em;margin:0 0 6px}
+.secoue{animation:secoue .35s}
+@keyframes secoue{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .vendeurs .puce{min-width:64px;min-height:44px;font-size:16px;font-weight:700}
 .vendeurs.manque{outline:3px solid #b3261e55;outline-offset:4px;border-radius:12px}
 .vendeurs.manque .puce{border-color:#b3261e}
@@ -280,14 +286,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button data-vue="production"><span class="ico">🥖</span><span>Production</span></button>
     <button data-vue="clients"><span class="ico">👤</span><span>Clients</span></button>
     <button data-vue="devis" class="secondaire"><span class="ico">📝</span><span>Devis</span></button>
-    <button data-vue="articles" class="secondaire"><span class="ico">🏷️</span><span>Articles</span></button>
-    <button data-vue="reglages" class="secondaire"><span class="ico">⚙️</span><span>Réglages</span></button>
+    <button data-vue="articles" class="secondaire"><span class="ico">🏷️</span><span>Articles 🔒</span></button>
+    <button data-vue="reglages" class="secondaire"><span class="ico">⚙️</span><span>Réglages 🔒</span></button>
     <button id="btn-plus" class="seul-tel" aria-haspopup="true"><span class="ico">☰</span><span>Plus</span></button>
   </nav>
   <div id="menu-plus" class="cache">
     <button data-vue="devis">📝 Devis</button>
-    <button data-vue="articles">🏷️ Articles</button>
-    <button data-vue="reglages">⚙️ Réglages</button>
+    <button data-vue="articles">🏷️ Articles 🔒</button>
+    <button data-vue="reglages">⚙️ Réglages 🔒</button>
   </div>
   <span id="etat-synchro"></span>
 </header>
@@ -456,6 +462,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <button class="btn rouge" id="btn-reinit-articles">Remettre les articles d'origine</button>
       </div>
     </div>
+    <div class="carte" style="padding:14px;margin-top:14px">
+      <h3 style="margin-top:0">Code de gestion</h3>
+      <p style="color:var(--doux);margin-top:0">Les onglets Articles et Réglages demandent ce code à 4 chiffres. Ils se reverrouillent dès qu'on va sur un autre onglet.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="btn-changer-code">🔢 Changer le code</button>
+        <button class="btn" id="btn-verrouiller">🔒 Verrouiller maintenant</button>
+      </div>
+    </div>
     <div class="carte cache" id="bloc-securite" style="padding:14px;margin-top:14px">
       <h3 style="margin-top:0">Sécurité</h3>
       <p style="color:var(--doux);margin-top:0" id="info-securite">L'application est protégée par un mot de passe.</p>
@@ -534,6 +548,7 @@ const REGLAGES_DEFAUT = {
   nom: 'Ma Boulangerie', adresse: '', telephone: '', email: '', siret: '', tvaIntra: '',
   piedBon: 'Merci de votre commande !',
   delaiRappel: 60,
+  codeGestion: '50b41e8c6ea5bf08ee29fb2fba012f2665bf57d32053e5766c09b81da5994ab7', // empreinte du code qui protège Articles et Réglages
   // Initiales cochées d'office selon le jour (0 = dimanche … 6 = samedi) et l'heure (début incluse, fin exclue).
   planning: [
     { v: 'KG', jours: [1, 2, 4, 5], de: '06:00', a: '12:00' },
@@ -808,7 +823,15 @@ function majSynchro(ok) {
    Navigation
    ========================================================= */
 let vueActive = 'nouvelle';
-function afficherVue(v) {
+const VUES_PROTEGEES = ['articles', 'reglages'];
+let gestionOuverte = false;
+async function afficherVue(v) {
+  if (VUES_PROTEGEES.includes(v) && !gestionOuverte) {
+    $('#menu-plus').classList.add('cache');
+    if (!(await demanderCode())) return;
+    gestionOuverte = true;
+  }
+  if (!VUES_PROTEGEES.includes(v)) gestionOuverte = false; // se reverrouille dès qu'on quitte Articles / Réglages
   vueActive = v;
   Donnees.rafraichir();
   majRappels();
@@ -1582,6 +1605,14 @@ document.getElementById('btn-ajout-plage').addEventListener('click', async () =>
   await enregistrerPlanning([...lirePlanning(), { v: VENDEURS[0], jours: [], de: '06:00', a: '12:00' }]);
   rendrePlanning();
 });
+document.getElementById('btn-changer-code').addEventListener('click', async () => {
+  const c1 = await demanderCode('Nouveau code (4 chiffres)', false); if (!c1) return;
+  const c2 = await demanderCode('Retapez le nouveau code', false); if (!c2) return;
+  if (c1 !== c2) return toast('Les deux codes sont différents : rien n\'a changé');
+  try { await Donnees.enregistrerReglages({ ...Donnees.reglages, codeGestion: await empreinteCode(c1) }); toast('Code changé'); }
+  catch (err) { toast('⚠️ ' + err.message); }
+});
+document.getElementById('btn-verrouiller').addEventListener('click', () => { gestionOuverte = false; afficherVue('nouvelle'); toast('Articles et Réglages verrouillés'); });
 async function majSecurite() {
   const b = $('#bloc-securite');
   b.classList.toggle('cache', Donnees.mode !== 'serveur');
@@ -2180,6 +2211,47 @@ function confirmer(message, oui = 'Confirmer', non = 'Annuler') {
       <div class="actions"><button class="btn" data-r="0">${esc(non)}</button><button class="btn prim" data-r="1">${esc(oui)}</button></div></div>`;
     f.classList.remove('cache');
     f.onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b && e.target !== f) return; fermerFenetre(); ok(b?.dataset.r === '1'); };
+  });
+}
+
+async function empreinteCode(code) {
+  const octets = new TextEncoder().encode('boulangerie-gestion:' + code);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', octets))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// Demande le code à 4 chiffres. Résout true si le code est bon, false si on annule.
+function demanderCode(titre = '🔒 Code de gestion', verifier = true) {
+  return new Promise((ok) => {
+    let s = '';
+    const f = $('#fenetre');
+    f.innerHTML = `<div class="fenetre fen-code" style="max-width:340px"><h2 style="font-size:18px;margin-top:0">${esc(titre)}</h2>
+      <div class="points" id="points"></div><p id="code-err" class="code-err"></p>
+      <div class="pave">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => `<button data-k="${k}">${k}</button>`).join('')}</div>
+      <div class="actions" style="grid-template-columns:1fr"><button class="btn" data-r="0">Annuler</button></div></div>`;
+    const aff = () => { $('#points').innerHTML = [0, 1, 2, 3].map((i) => `<span class="${i < s.length ? 'plein' : ''}"></span>`).join(''); };
+    aff(); f.classList.remove('cache');
+    const fin = (v) => { document.removeEventListener('keydown', clavier); fermerFenetre(); ok(v); };
+    const touche = async (k) => {
+      if (k === '⌫') s = s.slice(0, -1);
+      else if (k === 'C') s = '';
+      else if (s.length < 4) s += k;
+      $('#code-err').textContent = ''; aff();
+      if (s.length === 4) {
+        if (!verifier) return fin(s);
+        if ((await empreinteCode(s)) === Donnees.reglages.codeGestion) return fin(true);
+        const fen = $('.fen-code'); fen.classList.remove('secoue'); void fen.offsetWidth; fen.classList.add('secoue');
+        $('#code-err').textContent = 'Code incorrect'; s = ''; aff();
+      }
+    };
+    const clavier = (e) => {
+      if (/^\d$/.test(e.key)) touche(e.key);
+      else if (e.key === 'Backspace') touche('⌫');
+      else if (e.key === 'Escape') fin(false);
+    };
+    document.addEventListener('keydown', clavier);
+    f.onclick = (e) => {
+      const k = e.target.closest('[data-k]')?.dataset.k; if (k) return touche(k);
+      if (e.target.closest('[data-r]') || e.target === f) fin(false);
+    };
   });
 }
 
