@@ -11,6 +11,11 @@ type = "Text"
 globs = ["**/*.html", "**/articles.js", "**/manifest.json", "**/*.svg"]
 fallthrough = false
 
+[[rules]]
+type = "Data"
+globs = ["**/*.png"]
+fallthrough = false
+
 [[d1_databases]]
 binding = "DB"
 database_name = "commandes-boulangerie"

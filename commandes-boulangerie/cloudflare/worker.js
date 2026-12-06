@@ -8,6 +8,10 @@ import INDEX from './public/index.html';
 import ARTICLES from './public/articles.js';
 import MANIFESTE from './public/manifest.json';
 import ICONE from './public/icone.svg';
+import ICONE_192 from './public/icone-192.png';
+import ICONE_512 from './public/icone-512.png';
+import ICONE_MASQUE from './public/icone-maskable-512.png';
+import ICONE_APPLE from './public/apple-touch-icon.png';
 
 const FICHIERS = {
   '/': [INDEX, 'text/html; charset=utf-8'],
@@ -15,6 +19,10 @@ const FICHIERS = {
   '/articles.js': [ARTICLES, 'text/javascript; charset=utf-8'],
   '/manifest.json': [MANIFESTE, 'application/manifest+json; charset=utf-8'],
   '/icone.svg': [ICONE, 'image/svg+xml'],
+  '/icone-192.png': [ICONE_192, 'image/png'],
+  '/icone-512.png': [ICONE_512, 'image/png'],
+  '/icone-maskable-512.png': [ICONE_MASQUE, 'image/png'],
+  '/apple-touch-icon.png': [ICONE_APPLE, 'image/png'],
 };
 const fichier = (p) => new Response(FICHIERS[p][0], { headers: { 'Content-Type': FICHIERS[p][1], 'Cache-Control': 'no-cache' } });
 
@@ -24,7 +32,7 @@ const BLOCAGE = 15 * 60 * 1000;
 const ITERATIONS = 100000; // maximum accepté par Cloudflare pour PBKDF2
 const COLLECTIONS = { commandes: 'compteur', devis: 'compteurDevis', clients: 'compteurClients' };
 const FICHIERS_APPLI = new Set(['/', '/index.html', '/articles.js']);
-const FICHIERS_LIBRES = new Set(['/manifest.json', '/icone.svg']);
+const FICHIERS_LIBRES = new Set(['/manifest.json', '/icone.svg', '/icone-192.png', '/icone-512.png', '/icone-maskable-512.png', '/apple-touch-icon.png']);
 
 const ENTETES = {
   'X-Frame-Options': 'DENY',
@@ -148,6 +156,12 @@ async function noterEchec(db, req) {
 const PAGE_CONNEXION = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
 <title>Connexion – Commandes</title><link rel="icon" href="icone.svg"><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#7a4a24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Commandes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6efe6;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#3b2c20;padding:16px;box-sizing:border-box}
 .carte{background:#fff;border-radius:18px;box-shadow:0 10px 30px #0002;padding:26px;width:100%;max-width:380px}

@@ -157,7 +157,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 const FICHIERS_APPLI = new Set(['index.html', 'articles.js']);
-const FICHIERS_LIBRES = new Set(['manifest.json', 'icone.svg']); // nécessaires à la page de connexion
+const FICHIERS_LIBRES = new Set(['manifest.json', 'icone.svg', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'apple-touch-icon.png']); // nécessaires à la page de connexion
 
 const ENTETES_SECURITE = {
   'X-Frame-Options': 'DENY',
@@ -198,7 +198,13 @@ function pageConnexion(premiere, autorise) {
       </form>`;
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
-<title>${titre} – Commandes</title><link rel="icon" href="icone.svg">
+<title>${titre} – Commandes</title><link rel="icon" href="icone.svg"><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#7a4a24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Commandes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6efe6;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#3b2c20;padding:16px;box-sizing:border-box}
 .carte{background:#fff;border-radius:18px;box-shadow:0 10px 30px #0002;padding:26px;width:100%;max-width:380px}
