@@ -457,7 +457,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div class="import-grille">
       <div class="carte" style="padding:14px">
         <h2 style="margin-top:0">📥 Importer des commandes</h2>
-        <p style="color:var(--doux);margin-top:0">Toutes les commandes d'un client en une fois depuis un fichier Excel ou CSV, ou une commande depuis une capture d'écran, une photo ou le texte d'un message.</p>
+        <p style="color:var(--doux);margin-top:0">Toutes les commandes d'un client en une fois depuis un fichier Excel ou CSV, ou une commande depuis un PDF, une capture d'écran, une photo ou le texte d'un message.</p>
         <h3>1. Le client</h3>
         <div class="grille2">
           <label class="champ"><span>Nom <span class="oblig">*</span></span><input id="im-nom" autocomplete="off" placeholder="Nom du client"></label>
@@ -473,8 +473,8 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <div class="champ" style="margin-top:8px"><span>Prise par <span class="oblig">*</span></span><div class="raccourcis vendeurs" id="im-vendeurs"></div></div>
         <h3>2. Le fichier</h3>
         <label class="zone-fichier" id="im-zone">
-          <input type="file" id="im-fichier" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*">
-          <b>📄 Fichier Excel, capture d'écran ou photo</b><span>Touchez pour choisir, ou glissez-le ici</span>
+          <input type="file" id="im-fichier" accept=".xlsx,.csv,.txt,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*">
+          <b>📄 Fichier Excel, PDF, capture d'écran ou photo</b><span>Touchez pour choisir, ou glissez-le ici</span>
         </label>
         <details class="aide-format" id="im-coller">
           <summary>✍️ Coller ou taper le texte d'un message (SMS, mail…)</summary>
@@ -486,7 +486,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
           <p><b>Présentation « liste »</b> : une ligne par article, avec les colonnes <b>Date</b>, <b>Article</b>, <b>Quantité</b>, et si besoin <b>Heure</b>, <b>Précision</b>, <b>Prix</b>.</p>
           <p><b>Grille du mois</b> (un onglet par mois, ex. « DECEMBRE 2026 ») : les jours en lignes, les articles en titres de colonnes, et un bloc de colonnes par client avec son nom au-dessus. L'onglet du mois en cours est choisi tout seul ; les clients s'importent l'un après l'autre.</p>
           <p><b>Présentation « tableau »</b> : les articles en première colonne, une colonne par date, les quantités dans les cases (pratique pour une commande à la semaine).</p>
-          <p><b>Capture d'écran ou photo</b> (SMS, WhatsApp, mail, bon de commande imprimé) : le texte est lu automatiquement, puis les articles, quantités, date, heure et téléphone sont repérés. Vérifiez toujours l'aperçu ; le texte lu peut être corrigé puis relu. L'écriture à la main est mal lue.</p>
+          <p><b>PDF, capture d'écran ou photo</b> (bon de commande, SMS, WhatsApp, mail) : le texte est lu automatiquement, puis les articles, quantités, date, heure et téléphone sont repérés. Vérifiez toujours l'aperçu ; le texte lu peut être corrigé puis relu. L'écriture à la main est mal lue.</p>
           <p>Les noms d'articles sont reconnus même sans accents ni majuscules ; ceux qui ne sont pas trouvés pourront être choisis à la main. Anciens fichiers .xls : les enregistrer en .xlsx depuis Excel.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn petit" id="im-modele-liste">⬇️ Modèle « liste »</button>
@@ -1742,9 +1742,9 @@ async function preparerImageOcr(fichier, seuil = false) {
   g.putImageData(d, 0, 0);
   return c;
 }
-async function lireImageImport(fichier) {
+async function lireImageImport(fichier, etiquette = "l'image") {
   const z = $('#im-apercu');
-  const info = (t) => { z.innerHTML = `<div class="vide">🔎 Lecture de l'image… ${t}</div>`; };
+  const info = (t) => { z.innerHTML = `<div class="vide">🔎 Lecture de ${etiquette}… ${t}</div>`; };
   info('');
   let passe = 0;
   const worker = await moteurOcr((m) => info(m.status === 'recognizing text' ? Math.round((passe + m.progress) * 50) + ' %' : '<br><small>(la première fois, préparation pendant quelques secondes)</small>'));
@@ -1757,6 +1757,70 @@ async function lireImageImport(fichier) {
   }
   const score = (t) => { const r = analyserTexteCommande(t); return r.lignes.filter((l) => l.articleId).length * 1000 + r.lignes.length * 100 + Math.min(99, t.length / 20); };
   return score(textes[1]) > score(textes[0]) ? textes[1] : textes[0];
+}
+
+// --- PDF : texte du document (pdf.js, chargé à la demande et vérifié), sinon lecture des pages comme des images
+const PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
+const PDFJS_SRI = {
+  'legacy/build/pdf.min.mjs': 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe',
+  'legacy/build/pdf.worker.min.mjs': 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+',
+};
+async function scriptVerifie(chemin) { // téléchargé, contrôlé (empreinte), puis exécuté depuis la copie contrôlée
+  const r = await fetch(PDFJS_BASE + chemin).catch(() => null);
+  if (!r || !r.ok) throw new Error('Lecture des PDF indisponible : vérifiez la connexion internet.');
+  const buf = await r.arrayBuffer();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-384', buf));
+  if ('sha384-' + btoa(String.fromCharCode(...h)) !== PDFJS_SRI[chemin]) throw new Error('Le lecteur PDF téléchargé est altéré : import annulé par sécurité.');
+  return URL.createObjectURL(new Blob([buf], { type: 'text/javascript' }));
+}
+let pdfPret = null;
+function moteurPdf() {
+  if (!pdfPret) pdfPret = (async () => {
+    const [lib, worker] = await Promise.all([scriptVerifie('legacy/build/pdf.min.mjs'), scriptVerifie('legacy/build/pdf.worker.min.mjs')]);
+    const pdfjs = await import(lib);
+    pdfjs.GlobalWorkerOptions.workerSrc = worker;
+    return pdfjs;
+  })().catch((err) => { pdfPret = null; throw err; });
+  return pdfPret;
+}
+async function lirePdfImport(fichier) {
+  const z = $('#im-apercu');
+  z.innerHTML = '<div class="vide">📄 Ouverture du PDF…</div>';
+  const pdfjs = await moteurPdf();
+  let doc;
+  try {
+    doc = await pdfjs.getDocument({ data: new Uint8Array(await fichier.arrayBuffer()), isEvalSupported: false, enableXfa: false, standardFontDataUrl: PDFJS_BASE + 'standard_fonts/', wasmUrl: PDFJS_BASE + 'wasm/' }).promise;
+  } catch (err) {
+    throw new Error(/password/i.test(err.name + err.message) ? 'Ce PDF est protégé par un mot de passe : impossible de le lire.' : 'Ce PDF est illisible ou abîmé.');
+  }
+  const nb = Math.min(doc.numPages, 10);
+  // 1. Le texte du PDF, ligne par ligne (même hauteur sur la page = même ligne)
+  let texte = '';
+  for (let n = 1; n <= nb; n++) {
+    const page = await doc.getPage(n);
+    const items = (await page.getTextContent()).items.filter((it) => it.str && it.str.trim());
+    const lignes = [];
+    for (const it of items) {
+      const y = it.transform[5], x = it.transform[4], hauteur = Math.abs(it.transform[3]) || 10;
+      let l = lignes.find((li) => Math.abs(li.y - y) < hauteur * 0.5);
+      if (!l) lignes.push(l = { y, morceaux: [] });
+      l.morceaux.push({ x, t: it.str });
+    }
+    lignes.sort((a, b) => b.y - a.y);
+    texte += lignes.map((l) => l.morceaux.sort((a, b) => a.x - b.x).map((m) => m.t.trim()).join('  ')).join('\n') + '\n\n';
+  }
+  if (texte.replace(/\s/g, '').length >= 15) return texte.trim();
+  // 2. PDF scanné (des images) : on lit les 3 premières pages comme des photos
+  const textes = [];
+  for (let n = 1; n <= Math.min(nb, 3); n++) {
+    const page = await doc.getPage(n);
+    const vue = page.getViewport({ scale: Math.min(3, 2000 / page.getViewport({ scale: 1 }).width) });
+    const c = document.createElement('canvas'); c.width = Math.round(vue.width); c.height = Math.round(vue.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, canvas: c, viewport: vue }).promise;
+    textes.push(await lireImageImport(c, nb > 1 ? `la page ${n} / ${Math.min(nb, 3)}` : 'la page scannée'));
+  }
+  return textes.join('\n\n').trim();
 }
 
 const NOMBRES_IMPORT = { un: 1, une: 1, deux: 2, deu: 2, troi: 3, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, trente: 30, quarante: 40, cinquante: 50, douzaine: 12 };
@@ -1802,7 +1866,7 @@ function analyserTexteCommande(texte) {
   // Téléphone et nom
   const tel = (brut.match(RE_TEL) || [])[0];
   if (tel) res.tel = telPropre(tel).replace(/^33/, '0').replace(/(\d{2})(?=\d)/g, '$1 ');
-  const nm = brut.match(/(?:[Jj]e suis|[Cc]['’]est|[Dd]e la part de|[Nn]om\s*:|[Cc]lient\s*:|\b(?:Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.))\s*((?:Mme|M\.|Mr)?\s*[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+(?:[ \t]+[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+)?)/);
+  const nm = brut.match(/(?:[Jj]e suis|[Cc]['’]est|[Dd]e la part de|[Nn]om\s*:|[Cc]lient\s*:|\b(?:Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.))\s*((?:Mme|M\.|Mr)?\s*[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+(?:[ \t]+(?:(?:de|du|des|la|le|les|d['’])[ \t]*)?[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+){0,3})/);
   if (nm) {
     const civ = brut.slice(nm.index).match(/^(Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.)/);
     res.nom = ((civ ? civ[1] + ' ' : '') + nm[1]).replace(/\s+/g, ' ').trim().split(' ').filter((m, i) => !i || !/^(merci|bonjour|bonsoir|bonne|cordialement|tel|tél|portable)$/i.test(m)).join(' ');
@@ -1933,14 +1997,15 @@ $('#im-tel').addEventListener('input', majClientImport);
 
 async function chargerFichierImport(fichier) {
   if (!fichier) return;
-  if (/^image\//.test(fichier.type) || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(fichier.name || '')) {
+  const estPdf = fichier.type === 'application/pdf' || /\.pdf$/i.test(fichier.name || '');
+  if (estPdf || /^image\//.test(fichier.type) || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(fichier.name || '')) {
     try {
-      const texte = await lireImageImport(fichier);
+      const texte = estPdf ? await lirePdfImport(fichier) : await lireImageImport(fichier);
       $('#im-coller').open = true; $('#im-texte').value = texte.trim();
       importerTexte(texte, fichier.name || 'capture');
     } catch (err) {
       importEtat = null; importSource = null;
-      $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message || 'Image illisible')}</div>`;
+      $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message || (estPdf ? 'PDF illisible' : 'Image illisible'))}</div>`;
     }
     return;
   }
@@ -2180,7 +2245,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
           if (l.articleId === '+') return { cle: nouvelId(), articleId: 'libre-' + nomArticleNormal(l.nomLibre).replace(/\s+/g, '-'), nom: l.nomLibre, rayon: 'DIVERS', prix: l.prix, tva: 5.5, qte: l.qte, note: l.note };
           const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note };
         }),
-        note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'la capture « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
+        note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'le fichier « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
       });
       faites++;
     }
