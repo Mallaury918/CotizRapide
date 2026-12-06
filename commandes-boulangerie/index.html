@@ -116,6 +116,21 @@ textarea{resize:vertical}
 .im-erreur{background:#fdecea;color:#8c1d17;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .im-source{display:grid;gap:8px;background:#f4efe6;border-radius:12px;padding:10px;margin-bottom:10px}.im-source select{min-height:42px;font-size:15px}
 .im-quand{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.im-quand label{display:flex;gap:6px;align-items:center;font-weight:700}.im-quand b{margin-left:auto}.im-quand.pb input[data-date]{border:2px solid #c0392b;background:#fdecea}
+.choix-art{display:block;width:100%;text-align:left;min-height:40px;padding:6px 10px;border:1.5px solid var(--bord);border-radius:10px;background:#fff;font:inherit;font-weight:700;cursor:pointer;color:inherit}
+.choix-art.vide{border-color:#c0392b;color:#8c1d17;background:#fff}
+.choix-art.ok{border-color:transparent;background:none;padding:4px 0;min-height:0}
+.choix-art.ok:hover{text-decoration:underline}
+.im-cmd td.m{width:118px}
+.im-cmd .pu{display:inline-flex;align-items:center;gap:4px;font-weight:400}
+.im-cmd .pu input{width:80px;text-align:right}
+.im-cmd .st{font-size:12px;color:var(--doux);margin-top:2px}
+.fen-art{max-width:560px;width:100%;display:flex;flex-direction:column;max-height:88vh}
+.fen-art #fa-q{width:100%;min-height:48px;font-size:18px;padding:8px 12px;border:2px solid var(--brun);border-radius:12px}
+.fa-liste{overflow:auto;flex:1;min-height:120px;border:1px solid var(--bord);border-radius:12px}
+.fa-liste button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:12px;border:0;border-bottom:1px solid #f0e8dc;background:#fff;font:inherit;text-align:left;cursor:pointer}
+.fa-liste button:hover,.fa-liste button.actif{background:#fbf4ea}
+.fa-liste small{color:var(--doux);font-size:12px}
+.fa-bas{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.fa-bas .btn{flex:1 1 auto}
 .im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
@@ -1761,14 +1776,19 @@ function quantiteTexte(t, i) {
 let indexArticlesTexte = null;
 function articleTexte(t, j) { // l'article qui commence au mot j : nom complet d'abord, sinon un morceau de nom qui ne désigne qu'un article
   const actifs = articlesActifs();
-  if (!indexArticlesTexte || indexArticlesTexte.src !== actifs) indexArticlesTexte = { src: actifs, l: actifs.map((a) => ({ a, n: ' ' + nomArticleNormal(a.nom) + ' ' })) };
+  // Comparaison sans les petits mots : « plateaux de fromage » = « PLATEAU FROMAGE », « pognes de 1 kilo » = « POGNE 1KG »
+  const PETITS = /\b(de|d|du|des|la|le|les|l|a|au|aux|en|un|une)\b/g;
+  const net = (x) => ' ' + x.replace(PETITS, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  if (!indexArticlesTexte || indexArticlesTexte.src !== actifs) indexArticlesTexte = { src: actifs, l: actifs.map((a) => ({ a, n: net(nomArticleNormal(a.nom)) })) };
   const idx = indexArticlesTexte.l;
+  if (PETITS.test(t[j] || '') && (t[j] || '').length < 4) { PETITS.lastIndex = 0; return null; }
+  PETITS.lastIndex = 0;
   for (let k = Math.min(6, t.length - j); k >= 1; k--) {
-    const ph = ' ' + t.slice(j, j + k).join(' ') + ' ';
+    const ph = net(t.slice(j, j + k).join(' ')); if (!ph.trim()) continue;
     const exact = idx.find((x) => x.n === ph); if (exact) return { a: exact.a, n: k };
   }
   for (let k = Math.min(3, t.length - j); k >= 1; k--) {
-    const ph = ' ' + t.slice(j, j + k).join(' ') + ' ';
+    const ph = net(t.slice(j, j + k).join(' '));
     if (ph.trim().length < 4 || MOTS_VIDES.has(ph.trim())) continue;
     const dedans = idx.filter((x) => x.n.includes(ph));
     if (dedans.length === 1) return { a: dedans[0].a, n: k };
@@ -1825,6 +1845,7 @@ function analyserTexteCommande(texte) {
       .replace(/\d+[.,]\d{1,2}\s*(?:€|eur\w*)?|\d+\s*(?:€|eur\w*)/g, ' ') // prix
       .replace(/\b(?:le|du|pour le)\s+\d{1,2}(?:er)?\b/g, ' ')            // « le 24 »
       .replace(/\b\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/g, ' ')
+      .replace(/\b(\d+)\s*(?:kilos?|kg)\b/g, '$1kg').replace(/\b(\d+)\s*(?:grammes?|gr?)\b/g, '$1g')
       .replace(/\b(\d{1,3})\s*x\b/g, '$1 x').replace(/\bx\s*(\d{1,3})\b/g, 'x $1');
     const t = nomArticleNormal(propre).split(' ').filter(Boolean);
     const trouvees = [];
@@ -1982,6 +2003,50 @@ const optionsArticles = (choisi) => '<option value="">— Choisir l\'article —
   + articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom)).map((a) => `<option value="${esc(a.id)}" ${a.id === choisi ? 'selected' : ''}>${esc(a.nom)}${a.prix ? ' – ' + euros(a.prix) : ''}</option>`).join('');
 
 function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-'); }
+const majusculeLibre = (t) => String(t || '').trim().toUpperCase();
+function choisirArticleImport(brut, actuel) {
+  return new Promise((ok) => {
+    const f = $('#fenetre');
+    const tous = articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom));
+    f.innerHTML = `<div class="fenetre fen-art">
+      <h2 style="font-size:19px;margin:0 0 4px">🔍 Choisir l'article</h2>
+      ${brut ? `<div style="color:var(--doux);font-size:14px;margin-bottom:8px">Dans le fichier : « ${esc(brut)} »</div>` : ''}
+      <input id="fa-q" type="search" autocomplete="off" placeholder="Tapez une partie du nom…" value="${esc(brut || '')}">
+      <div id="fa-info" style="font-size:13px;color:var(--doux);margin:6px 2px"></div>
+      <div class="fa-liste" id="fa-liste"></div>
+      <div class="fa-bas">
+        <button class="btn" data-r="-">✕ Ne pas importer</button>
+        <button class="btn" data-r="+" id="fa-libre"></button>
+        <button class="btn" data-r="0">Annuler</button>
+      </div></div>`;
+    const q = $('#fa-q');
+    let liste = [];
+    const aff = () => {
+      const mots = nomArticleNormal(q.value).split(' ').filter(Boolean);
+      if (!mots.length) { liste = tous; $('#fa-info').textContent = `${tous.length} articles`; }
+      else {
+        const notes = tous.map((a) => { const n = ' ' + nomArticleNormal(a.nom) + ' '; return { a, s: mots.filter((m) => n.includes(m)).length + (mots.every((m) => n.includes(' ' + m)) ? 0.5 : 0) }; });
+        const tout = notes.filter((x) => x.s >= mots.length);
+        if (tout.length) { liste = tout.sort((x, y) => y.s - x.s || x.a.nom.localeCompare(y.a.nom)).map((x) => x.a); $('#fa-info').textContent = `${liste.length} article(s) trouvé(s)`; }
+        else { liste = notes.filter((x) => x.s >= 1).sort((x, y) => y.s - x.s || x.a.nom.localeCompare(y.a.nom)).map((x) => x.a); $('#fa-info').textContent = liste.length ? 'Pas d\'article exact — articles proches :' : 'Aucun article ne correspond : effacez ou changez la recherche, ou créez un article hors catalogue.'; }
+      }
+      $('#fa-liste').innerHTML = liste.slice(0, 150).map((a) => `<button type="button" data-id="${esc(a.id)}" class="${a.id === actuel ? 'actif' : ''}"><span>${esc(a.nom)}<small> ${esc(nomRayon(a.rayon))}</small></span><span>${a.prix ? euros(a.prix) : 'prix à saisir'}</span></button>`).join('');
+      $('#fa-libre').textContent = `➕ Hors catalogue « ${majusculeLibre(q.value || brut) || '…'} »`;
+    };
+    aff(); f.classList.remove('cache'); q.focus(); q.select();
+    const fin = (v) => { document.removeEventListener('keydown', clavier); fermerFenetre(); ok(v); };
+    const clavier = (e) => { if (e.key === 'Escape') fin(null); else if (e.key === 'Enter' && document.activeElement === q && liste[0]) { e.preventDefault(); fin({ id: liste[0].id }); } };
+    document.addEventListener('keydown', clavier);
+    q.addEventListener('input', aff);
+    f.onclick = (e) => {
+      const b = e.target.closest('[data-id]'); if (b) return fin({ id: b.dataset.id });
+      const r = e.target.closest('[data-r]')?.dataset.r;
+      if (r === '-') return fin({ id: '-' });
+      if (r === '+') { const nom = majusculeLibre(q.value || brut); if (!nom) { q.focus(); return toast('Tapez le nom de l\'article'); } return fin({ id: '+', nom }); }
+      if (r === '0' || e.target === f) fin(null);
+    };
+  });
+}
 const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => importPasses || !c.date || c.date >= aujourdHui()) : []);
 function problemesImport() {
   if (!importEtat) return 0;
@@ -2013,16 +2078,17 @@ function rendreApercuImport() {
     return `<div class="im-cmd" data-ic="${ic}">
       ${importEtat.texte ? `<div class="im-quand ${c.date ? '' : 'pb'}"><label>Pour le <input type="date" data-date value="${esc(c.date)}" min="${t}"></label><label>à <input type="time" data-heure step="300" value="${esc(c.heure)}"></label><b>${euros(st)}</b></div>${c.date ? `<div style="font-size:13px;color:var(--doux);margin-bottom:4px">${esc(jourLong(c.date))}</div>` : '<div class="im-alerte">Indiquez la date de la commande</div>'}`
         : `<h4><span>${esc(jourLong(c.date))}${c.heure ? ' · ' + esc(c.heure.replace(':', 'h')) : ''}</span><span>${euros(st)}</span></h4>`}
-      ${c.date < t ? '<div class="im-alerte">⚠️ Date déjà passée</div>' : ''}
+      ${c.date && c.date < t ? '<div class="im-alerte">⚠️ Date déjà passée</div>' : ''}
       ${doublon ? '<div class="im-alerte">⚠️ Ce client a déjà une commande ce jour-là</div>' : ''}
       <table>${c.lignes.map((l, il) => {
         const a = parId.get(l.articleId);
         const pb = !l.articleId || (l.articleId !== '-' && !(l.prix > 0));
         return `<tr class="${pb ? 'pb' : ''}" data-il="${il}">
           <td class="q">${l.qte} ×</td>
-          <td>${a && nomArticleNormal(a.nom) === nomArticleNormal(l.brut) ? `<b>${esc(a.nom)}</b>` : `<div style="font-size:12px;color:var(--doux)">Fichier : « ${esc(l.brut)} »</div><select data-choix>${optionsArticles(l.articleId)}</select>`}
+          <td>${a && nomArticleNormal(a.nom) === nomArticleNormal(l.brut) ? `<button type="button" class="choix-art ok" data-choisir title="Changer d'article">${esc(a.nom)}</button>`
+            : `<div style="font-size:12px;color:var(--doux)">Fichier : « ${esc(l.brut)} »</div><button type="button" class="choix-art ${l.articleId ? '' : 'vide'}" data-choisir>${a ? esc(a.nom) : l.articleId === '-' ? '✕ Ne pas importer' : l.articleId === '+' ? '➕ ' + esc(l.nomLibre) + ' <small>(hors catalogue)</small>' : '🔍 Choisir l\'article…'}</button>`}
             ${l.note ? `<div style="font-size:12px">📝 ${esc(l.note)}</div>` : ''}</td>
-          <td class="m">${l.articleId === '-' ? '<i>ignorée</i>' : a && !a.prix ? `<input data-prix type="number" inputmode="decimal" min="0" step="0.01" style="width:76px" placeholder="Prix" value="${l.prix || ''}"> €` : euros((l.prix || 0) * l.qte)}</td>
+          <td class="m">${l.articleId === '-' ? '<i>ignorée</i>' : !l.articleId ? '' : `<label class="pu"><input data-prix type="number" inputmode="decimal" min="0" step="0.01" placeholder="Prix" value="${l.prix || ''}" title="Prix unitaire"> €</label><div class="st">${l.prix > 0 ? '= ' + euros(l.prix * l.qte) : 'prix à saisir'}</div>`}</td>
         </tr>`;
       }).join('')}</table></div>`;
   }).join('');
@@ -2033,7 +2099,7 @@ function rendreApercuImport() {
     ${!commandes.length ? '<div class="vide">Aucune commande à importer pour ce client sur cet onglet.</div>' : ''}
     ${importEtat.texte && !commandes.some((c) => c.lignes.length) ? '<div class="im-erreur">Aucun article repéré dans le texte. Corrigez le texte à gauche (ex. « 3 baguettes, 6 croissants ») puis touchez « Lire le texte ».</div>' : ''}
     ${erreurs.length ? `<div class="im-erreur"><b>${erreurs.length} ligne(s) ignorée(s) :</b><br>${erreurs.slice(0, 12).map(esc).join('<br>')}${erreurs.length > 12 ? '<br>…' : ''}</div>` : ''}
-    ${pb ? `<div class="im-alerte">${pb} ligne(s) en rouge à compléter : choisissez l'article (ou « Ne pas importer ») et indiquez le prix s'il est demandé.</div>` : ''}
+    ${pb ? `<div class="im-alerte">${pb} point(s) en rouge à compléter : touchez « Choisir l'article » (ou « Ne pas importer ») et indiquez le prix s'il manque.</div>` : ''}
     ${html}
     <div class="im-bas">
       <div style="flex:1"><b>${commandes.length} commande${commandes.length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
@@ -2060,12 +2126,29 @@ $('#im-apercu').addEventListener('change', (e) => {
       importEtat.commandes.forEach((c) => c.lignes.forEach((x) => { if (!x.articleId && nomArticleNormal(x.brut) === nomArticleNormal(l.brut)) { x.articleId = a.id; x.prix = x.prix || a.prix; } }));
     }
   }
-  if (e.target.matches('[data-prix]')) l.prix = arrondi(e.target.value);
+  if (e.target.matches('[data-prix]')) {
+    l.prix = arrondi(e.target.value);
+    if (l.articleId === '+') importEtat.commandes.forEach((c) => c.lignes.forEach((x) => { if (x.articleId === '+' && x.nomLibre === l.nomLibre && !x.prix) x.prix = l.prix; }));
+  }
   rendreApercuImport();
 });
 $('#im-apercu').addEventListener('click', async (e) => {
   if (e.target.id === 'im-annuler') { importEtat = null; importSource = null; rendreApercuImport(); return; }
   if (e.target.id === 'im-passes') { importPasses = !importPasses; rendreApercuImport(); return; }
+  const choix = e.target.closest('[data-choisir]');
+  if (choix) {
+    const l = importEtat.commandes[Number(choix.closest('[data-ic]').dataset.ic)].lignes[Number(choix.closest('tr[data-il]').dataset.il)];
+    const r = await choisirArticleImport(l.brut, l.articleId); if (!r) return;
+    const appliquer = (x) => {
+      if (r.id === '+') { x.articleId = '+'; x.nomLibre = r.nom; }
+      else { x.articleId = r.id; const a = Donnees.articles.find((y) => y.id === r.id); if (a && (!x.prix || x.ancienId !== r.id)) x.prix = a.prix; }
+      x.ancienId = x.articleId;
+    };
+    appliquer(l);
+    // Le même nom ailleurs dans le fichier, encore à choisir : même article
+    if (r.id !== '-') importEtat.commandes.forEach((c) => c.lignes.forEach((x) => { if (x !== l && !x.articleId && nomArticleNormal(x.brut) === nomArticleNormal(l.brut)) { appliquer(x); if (r.id === '+') x.prix = x.prix || l.prix; } }));
+    rendreApercuImport(); return;
+  }
   const bloc = e.target.closest('[data-bloc]');
   if (bloc) { choisirImport(importSource.iFeuille, Number(bloc.dataset.bloc)); return; }
   if (e.target.id !== 'im-valider') return;
@@ -2093,7 +2176,10 @@ $('#im-apercu').addEventListener('click', async (e) => {
         id: nouvelId(), creeLe: maintenant, modifieLe: maintenant,
         client: { id: idClient || undefined, nom, tel }, retrait: { date: c.date, heure: c.heure || heureDefaut },
         mode: importMode, livraison: { adresse },
-        lignes: lignesValides(c).map((l) => { const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note }; }),
+        lignes: lignesValides(c).map((l) => {
+          if (l.articleId === '+') return { cle: nouvelId(), articleId: 'libre-' + nomArticleNormal(l.nomLibre).replace(/\s+/g, '-'), nom: l.nomLibre, rayon: 'DIVERS', prix: l.prix, tva: 5.5, qte: l.qte, note: l.note };
+          const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note };
+        }),
         note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'la capture « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
       });
       faites++;
