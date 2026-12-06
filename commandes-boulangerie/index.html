@@ -134,6 +134,9 @@ textarea{resize:vertical}
 .qte-imp{border:1.5px solid var(--bord);background:#fff;border-radius:8px;padding:6px 6px;font:inherit;font-weight:700;cursor:pointer;min-width:44px;min-height:38px;color:inherit}
 .im-cmd td.q{width:58px}
 .im-ajout{margin-top:8px}
+.im-doublon{background:#fdecea;color:#8c1d17;border-radius:10px;padding:6px 10px;margin-bottom:6px;font-size:14px;font-weight:700}
+.im-doublon.gros{padding:10px 12px;font-weight:400;font-size:15px;border:2px solid #e3a59f;margin-bottom:10px}.im-doublon.gros .btn{margin-top:6px}
+.im-cmd.im-deja{opacity:.55}
 .im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
@@ -1984,20 +1987,21 @@ function ligneDevisImport(d) {
   if (a) return { brut: a.nom, articleId: a.id, qte: d.qte, note: d.rubrique, prix: d.pu || a.prix, ancienId: a.id };
   return { brut: d.nom, articleId: '+', nomLibre: majusculeLibre(d.nom), qte: d.qte, note: d.rubrique, prix: d.pu, tva: d.tva || 5.5, ancienId: '+' };
 }
-function importerTexte(texte, source, pdf = null) {
+function importerTexte(texte, source, pdf = null, cle = null) {
   const r = analyserTexteCommande(pdf ? pdf.horsTableau : texte); // date, heure, client : hors du tableau
   if (pdf) r.lignes = pdf.devis.map(ligneDevisImport);
   importSource = null; importPasses = false;
-  importEtat = { fichier: source, texte: true, commandes: [{ date: r.date, heure: r.heure, lignes: r.lignes }], erreurs: [] };
+  importForce = false;
+  importEtat = { fichier: source, texte: true, commandes: [{ date: r.date, heure: r.heure, lignes: r.lignes }], erreurs: [], cle };
   if (!$('#im-tel').value.trim() && r.tel) $('#im-tel').value = r.tel;
   if (!$('#im-nom').value.trim()) { const cl = r.tel ? trouverClient({ tel: r.tel }) : null; $('#im-nom').value = cl?.nom || r.nom || ''; }
   $('#im-texte-info').textContent = pdf ? `Tableau du document lu : ${r.lignes.length} ligne(s), prix du document repris` : r.lignes.length ? `${r.lignes.length} article(s) repéré(s) — corrigez le texte puis relisez si besoin` : 'Aucun article repéré : corrigez le texte (ex. « 3 baguettes ») puis relisez';
   majClientImport();
   if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-$('#im-lire-texte').addEventListener('click', () => {
+$('#im-lire-texte').addEventListener('click', async () => {
   const t = $('#im-texte').value.trim(); if (!t) { toast('Collez ou tapez d\'abord le texte du message'); $('#im-texte').focus(); return; }
-  importerTexte(t, 'texte du message');
+  importerTexte(t, 'texte du message', null, await empreinteImport(t));
 });
 // Coller une capture (Ctrl+V / appui long « Coller ») ou un texte n'importe où dans la vue Import
 document.addEventListener('paste', (e) => {
@@ -2005,11 +2009,11 @@ document.addEventListener('paste', (e) => {
   const img = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
   if (img) { e.preventDefault(); chargerFichierImport(img); return; }
   const txt = e.clipboardData?.getData('text') || '';
-  if (txt && !e.target.closest('input, textarea')) { e.preventDefault(); $('#im-coller').open = true; $('#im-texte').value = txt; importerTexte(txt, 'texte collé'); }
+  if (txt && !e.target.closest('input, textarea')) { e.preventDefault(); $('#im-coller').open = true; $('#im-texte').value = txt; empreinteImport(txt).then((h) => importerTexte(txt, 'texte collé', null, h)); }
 });
 
 // --- Écran d'import
-let importEtat = null, importSource = null, importPasses = false, importVendeur = '', importMode = 'retrait';
+let importEtat = null, importSource = null, importPasses = false, importForce = false, importVendeur = '', importMode = 'retrait';
 function rendreImport() {
   if (!importVendeur) importVendeur = vendeurPrevu() || Stock.lire('boulangerie-vendeur') || '';
   $('#im-vendeurs').innerHTML = VENDEURS.map((x) => `<button type="button" class="puce ${x === importVendeur ? 'actif' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
@@ -2045,7 +2049,7 @@ async function chargerFichierImport(fichier) {
     try {
       const lu = estPdf ? await lirePdfImport(fichier) : { texte: await lireImageImport(fichier) };
       $('#im-coller').open = true; $('#im-texte').value = lu.texte.trim();
-      importerTexte(lu.texte, fichier.name || 'capture', lu.devis ? lu : null);
+      importerTexte(lu.texte, fichier.name || 'capture', lu.devis ? lu : null, await empreinteImport(fichier));
     } catch (err) {
       importEtat = null; importSource = null;
       $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message || (estPdf ? 'PDF illisible' : 'Image illisible'))}</div>`;
@@ -2059,7 +2063,7 @@ async function chargerFichierImport(fichier) {
     return;
   }
   importPasses = false;
-  importSource = { fichier: fichier.name, feuilles, iFeuille: 0, iBloc: 0, blocs: null, faits: new Set() };
+  importSource = { fichier: fichier.name, feuilles, iFeuille: 0, iBloc: 0, blocs: null, faits: new Set(), hash: await empreinteImport(fichier) };
   choisirImport(feuilleParDefaut(feuilles, fichier.name));
   if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -2079,7 +2083,7 @@ function feuilleParDefaut(feuilles, nomFichier) {
   return choix >= 0 ? choix : dernier;
 }
 function choisirImport(iF, iB = 0) {
-  const s = importSource; s.iFeuille = iF;
+  const s = importSource; s.iFeuille = iF; importForce = false;
   const f = s.feuilles[iF];
   try {
     const an = analyserTableur(f.lignes, f.nom, s.fichier, anneeOnglet(s.feuilles, iF));
@@ -2087,14 +2091,14 @@ function choisirImport(iF, iB = 0) {
     if (an.blocs) {
       s.iBloc = Math.min(iB, an.blocs.length - 1);
       const b = an.blocs[s.iBloc];
-      importEtat = { fichier: s.fichier, commandes: b.commandes, erreurs: b.erreurs };
+      importEtat = { fichier: s.fichier, commandes: b.commandes, erreurs: b.erreurs, cle: `${s.hash}|${f.nom}|${b.titre || s.iBloc}` };
       if (b.titre) { // le client du bloc, avec son téléphone s'il est déjà connu
         const cl = trouverClient({ nom: b.titre });
         $('#im-nom').value = cl?.nom || b.titre; $('#im-tel').value = cl?.tel || '';
         $('#im-adresse').value = cl?.adresse || '';
         rendreImport(); majClientImport(); return;
       }
-    } else importEtat = { fichier: s.fichier, commandes: an.commandes, erreurs: an.erreurs };
+    } else importEtat = { fichier: s.fichier, commandes: an.commandes, erreurs: an.erreurs, cle: s.feuilles.length > 1 ? `${s.hash}|${f.nom}` : s.hash };
   } catch (err) {
     s.blocs = null; s.avert = [];
     importEtat = { fichier: s.fichier, commandes: [], erreurs: [], fatale: err.message };
@@ -2155,7 +2159,28 @@ function choisirArticleImport(brut, actuel, ajout = false) {
     };
   });
 }
-const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => importPasses || !c.date || c.date >= aujourdHui()) : []);
+async function empreinteImport(donnees) {
+  const buf = typeof donnees === 'string' ? new TextEncoder().encode(donnees.replace(/\s+/g, ' ').trim()) : await donnees.arrayBuffer();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  return [...h.slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+function memePersonneImport(x) {
+  const nomC = sansAccent($('#im-nom').value.trim()), telC = telPropre($('#im-tel').value);
+  return !!x && ((telC.length >= 10 && telPropre(x.tel) === telC) || (!!nomC && sansAccent((x.nom || '').trim()) === nomC));
+}
+// Signature d'une commande : articles et quantités, sans tenir compte de l'ordre
+const signatureLignes = (lignes) => lignes.map((l) => nomArticleNormal(l.nom) + ':' + l.qte).sort().join('|');
+function nomLigneImport(l) { if (l.articleId === '+') return l.nomLibre; const a = Donnees.articles.find((x) => x.id === l.articleId); return a ? a.nom : l.brut; }
+function commandeDejaEnregistree(c) {
+  const v = lignesValides(c); if (!v.length || !c.date) return null;
+  const sig = signatureLignes(v.map((l) => ({ nom: nomLigneImport(l), qte: l.qte })));
+  return Donnees.commandes.find((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonneImport(x.client) && signatureLignes(x.lignes) === sig) || null;
+}
+function fichierDejaImporte() {
+  if (!importEtat?.cle) return [];
+  return Donnees.commandes.filter((x) => x.importCle === importEtat.cle && x.statut !== 'annulee');
+}
+const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => (importPasses || !c.date || c.date >= aujourdHui()) && (importForce || !commandeDejaEnregistree(c))) : []);
 function problemesImport() {
   if (!importEtat) return 0;
   return commandesRetenues().filter((c) => !c.date).length + commandesRetenues().reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
@@ -2171,19 +2196,23 @@ function rendreApercuImport() {
     </div>` : '';
   if (importEtat.fatale) { z.innerHTML = barre + `<div class="im-erreur">⚠️ ${esc(importEtat.fatale)}</div>`; return; }
   const { erreurs } = importEtat;
-  const commandes = commandesRetenues();
+  const commandes = importForce ? commandesRetenues() : importEtat.commandes.filter((c) => importPasses || !c.date || c.date >= aujourdHui());
   const passees = importEtat.commandes.filter((c) => c.date && c.date < aujourdHui()).length;
   const parId = new Map(Donnees.articles.map((a) => [a.id, a]));
-  const nomC = sansAccent($('#im-nom').value.trim()), telC = telPropre($('#im-tel').value);
-  const memePersonne = (x) => (telC.length >= 10 && telPropre(x.tel) === telC) || (!!nomC && sansAccent((x.nom || '').trim()) === nomC);
+  const memePersonne = memePersonneImport;
+  const dejaFichier = fichierDejaImporte();
+  const identiques = importEtat.commandes.filter((c) => (importPasses || !c.date || c.date >= aujourdHui()) && commandeDejaEnregistree(c));
   const t = aujourdHui();
   let total = 0, nbArt = 0;
   const html = commandes.map((c) => {
     const ic = importEtat.commandes.indexOf(c);
     const valides = lignesValides(c);
-    const st = valides.reduce((s, l) => s + l.prix * l.qte, 0); total += st; nbArt += valides.reduce((s, l) => s + l.qte, 0);
-    const doublon = Donnees.commandes.some((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonne(x.client));
-    return `<div class="im-cmd" data-ic="${ic}">
+    const st = valides.reduce((s, l) => s + l.prix * l.qte, 0);
+    const deja = commandeDejaEnregistree(c);
+    if (!deja || importForce) { total += st; nbArt += valides.reduce((s, l) => s + l.qte, 0); }
+    const doublon = !deja && Donnees.commandes.some((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonne(x.client));
+    return `<div class="im-cmd ${deja && !importForce ? 'im-deja' : ''}" data-ic="${ic}">
+      ${deja ? `<div class="im-doublon">⛔ Déjà enregistrée (commande n°${deja.numero || '?'})${importForce ? ' — sera importée une 2e fois' : ' — ne sera pas importée'}</div>` : ''}
       ${importEtat.texte ? `<div class="im-quand ${c.date ? '' : 'pb'}"><label>Pour le <input type="date" data-date value="${esc(c.date)}" min="${t}"></label><label>à <input type="time" data-heure step="300" value="${esc(c.heure)}"></label><b>${euros(st)}</b></div>${c.date ? `<div style="font-size:13px;color:var(--doux);margin-bottom:4px">${esc(jourLong(c.date))}</div>` : '<div class="im-alerte">Indiquez la date de la commande</div>'}`
         : `<h4><span>${esc(jourLong(c.date))}${c.heure ? ' · ' + esc(c.heure.replace(':', 'h')) : ''}</span><span>${euros(st)}</span></h4>`}
       ${c.date && c.date < t ? '<div class="im-alerte">⚠️ Date déjà passée</div>' : ''}
@@ -2203,6 +2232,9 @@ function rendreApercuImport() {
   }).join('');
   const pb = problemesImport();
   z.innerHTML = `<h2 style="margin-top:0;font-size:19px">Aperçu : ${esc(importEtat.fichier)}</h2>${barre}
+    ${dejaFichier.length || identiques.length ? `<div class="im-doublon gros">⛔ <b>${dejaFichier.length ? `${importEtat.texte && /^texte/.test(importEtat.fichier) ? 'Ce message' : 'Ce fichier'} a déjà été importé le ${esc(new Date(dejaFichier.map((x) => x.creeLe).sort()[0]).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} (${dejaFichier.length} commande${dejaFichier.length > 1 ? 's' : ''}${dejaFichier[0].client?.nom ? ' pour ' + esc(dejaFichier[0].client.nom) : ''}).` : `${identiques.length} commande${identiques.length > 1 ? 's identiques sont' : ' identique est'} déjà enregistrée${identiques.length > 1 ? 's' : ''}.`}</b>
+      <div>${importForce ? 'Import forcé : les doublons seront créés.' : 'Pour éviter les doublons, ' + (dejaFichier.length ? 'l\'import est bloqué.' : 'les commandes déjà enregistrées ne seront pas importées.')}</div>
+      <button type="button" class="btn petit" id="im-forcer">${importForce ? 'Annuler l\'import forcé' : 'Importer quand même'}</button></div>` : ''}
     ${(src?.avert || []).map((a) => `<div class="im-alerte">⚠️ ${esc(a)}</div>`).join('')}
     ${passees ? `<div class="im-alerte">${importPasses ? `Les ${passees} jour(s) déjà passé(s) sont inclus.` : `${passees} jour(s) déjà passé(s) ne ser${passees > 1 ? 'ont' : 'a'} pas importé(s).`} <button type="button" class="btn petit" id="im-passes">${importPasses ? 'Les retirer' : 'Les importer quand même'}</button></div>` : ''}
     ${!commandes.length ? '<div class="vide">Aucune commande à importer pour ce client sur cet onglet.</div>' : ''}
@@ -2211,9 +2243,9 @@ function rendreApercuImport() {
     ${pb ? `<div class="im-alerte">${pb} point(s) en rouge à compléter : touchez « Choisir l'article » (ou « Ne pas importer ») et indiquez le prix s'il manque.</div>` : ''}
     ${html}
     <div class="im-bas">
-      <div style="flex:1"><b>${commandes.length} commande${commandes.length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
+      <div style="flex:1"><b>${commandesRetenues().length} commande${commandesRetenues().length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
       <button class="btn" id="im-annuler">Annuler</button>
-      <button class="btn prim" id="im-valider" ${pb || !commandes.some((c) => lignesValides(c).length) ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
+      <button class="btn prim" id="im-valider" ${pb || (dejaFichier.length && !importForce) || !commandesRetenues().some((c) => lignesValides(c).length) ? 'disabled' : ''}>${!commandesRetenues().length ? 'Rien à importer' : 'Importer'} ${!commandesRetenues().length ? '' : commandesRetenues().length > 1 ? 'les ' + commandesRetenues().length + ' commandes' : 'la commande'}</button>
     </div>`;
 }
 
@@ -2244,6 +2276,10 @@ $('#im-apercu').addEventListener('change', (e) => {
 $('#im-apercu').addEventListener('click', async (e) => {
   if (e.target.id === 'im-annuler') { importEtat = null; importSource = null; rendreApercuImport(); return; }
   if (e.target.id === 'im-passes') { importPasses = !importPasses; rendreApercuImport(); return; }
+  if (e.target.id === 'im-forcer') {
+    if (!importForce && !(await confirmer('Importer quand même ? Les commandes déjà enregistrées seront créées une deuxième fois.', 'Importer quand même'))) return;
+    importForce = !importForce; rendreApercuImport(); return;
+  }
   if (e.target.closest('[data-ajout]')) {
     const c = importEtat.commandes[Number(e.target.closest('[data-ic]').dataset.ic)];
     const r = await choisirArticleImport('', null, true); if (!r || r.id === '-') return;
@@ -2282,6 +2318,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
   if (telPropre(tel).length < 10) return manque($('#im-tel'), telPropre(tel).length ? 'Numéro de téléphone incomplet (10 chiffres)' : 'Indiquez le téléphone du client');
   if (!importVendeur) return manque($('#im-vendeurs'), 'Touchez vos initiales (Prise par)');
   if (importMode === 'livraison' && !$('#im-adresse').value.trim()) return manque($('#im-adresse'), "Indiquez l'adresse de livraison");
+  if (fichierDejaImporte().length && !importForce) return toast('⛔ Ce fichier a déjà été importé');
   const aCreer = commandesRetenues().filter((c) => lignesValides(c).length);
   if (!aCreer.length) return toast('Aucune ligne à importer');
   const bouton = e.target; bouton.disabled = true;
@@ -2304,6 +2341,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
           if (l.articleId === '+') return { cle: nouvelId(), articleId: 'libre-' + nomArticleNormal(l.nomLibre).replace(/\s+/g, '-'), nom: l.nomLibre, rayon: 'DIVERS', prix: l.prix, tva: l.tva || 5.5, qte: l.qte, note: l.note };
           const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note };
         }),
+        importCle: importEtat.cle || undefined,
         note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'le fichier « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
       });
       faites++;
@@ -2313,7 +2351,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
     importEtat.commandes = importEtat.commandes.filter((c) => !aCreer.slice(0, faites).includes(c));
     rendreApercuImport(); surChangementDistant(); return;
   }
-  const fait = `✅ ${faites} commande${faites > 1 ? 's importées' : ' importée'} pour ${nom}`;
+  const fait = `✅ ${faites} commande${faites > 1 ? 's importées' : ' importée'} pour ${nom}`; importForce = false;
   const src = importSource, plusieurs = src?.blocs && src.blocs.length > 1;
   if (plusieurs) { // fichier à plusieurs clients : on passe au suivant
     src.faits.add(src.iFeuille + ':' + src.iBloc);
