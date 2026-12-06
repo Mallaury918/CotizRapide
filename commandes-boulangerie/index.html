@@ -1798,7 +1798,8 @@ async function lirePdfImport(fichier) {
   }
   const nb = Math.min(doc.numPages, 10);
   // 1. Le texte du PDF, ligne par ligne (même hauteur sur la page = même ligne)
-  let texte = '';
+  let texte = '', horsTableau = '';
+  const devis = []; let colonnes = null, dansTableau = false, rubrique = '';
   for (let n = 1; n <= nb; n++) {
     const page = await doc.getPage(n);
     const items = (await page.getTextContent()).items.filter((it) => it.str && it.str.trim());
@@ -1807,12 +1808,42 @@ async function lirePdfImport(fichier) {
       const y = it.transform[5], x = it.transform[4], hauteur = Math.abs(it.transform[3]) || 10;
       let l = lignes.find((li) => Math.abs(li.y - y) < hauteur * 0.5);
       if (!l) lignes.push(l = { y, morceaux: [] });
-      l.morceaux.push({ x, t: it.str });
+      l.morceaux.push({ x, w: it.width || 0, t: it.str.trim() });
     }
     lignes.sort((a, b) => b.y - a.y);
-    texte += lignes.map((l) => l.morceaux.sort((a, b) => a.x - b.x).map((m) => m.t.trim()).join('  ')).join('\n') + '\n\n';
+    for (const l of lignes) {
+      l.morceaux.sort((a, b) => a.x - b.x);
+      const ligneTexte = l.morceaux.map((m) => m.t).join('  ');
+      texte += ligneTexte + '\n';
+      // Ligne de titres du tableau ?
+      const titres = l.morceaux.map((m) => ({ ...m, n: sansAccent(m.t).replace(/[^a-z ]/g, ' ').trim() }));
+      const col = (re) => titres.find((m) => re.test(m.n));
+      const cDes = col(/^(designation|article|produit|libelle|description|intitule)/), cQte = col(/^(quantite|qte|qt|nombre|nb)\b/);
+      if (cDes && cQte) {
+        colonnes = { des: cDes, qte: cQte, pu: col(/^(pu|p u|prix unit|prix u|prix)/), tva: col(/^tva/), autres: titres.filter((m) => m !== cDes && m !== cQte) };
+        dansTableau = true; continue;
+      }
+      if (!dansTableau) { horsTableau += ligneTexte + '\n'; continue; }
+      const debut = sansAccent(l.morceaux[0].t);
+      if (/^(total|net a payer|conditions|taux|montant total|reste a payer)/.test(debut) || /total (ht|ttc)/.test(sansAccent(ligneTexte))) { dansTableau = false; horsTableau += ligneTexte + '\n'; continue; }
+      if (/^(sous[ -]?total|report|remise|devis|facture|bon de commande|page|fait avec|clause|penalite|le montant|escompte)/.test(debut) || ligneTexte.length > 90 && !/\d[.,]\d{2}/.test(ligneTexte)) continue;
+      // Chaque morceau va dans la colonne dont le titre est le plus proche
+      const centre = (m) => m.x + m.w / 2;
+      const cols = [colonnes.qte, colonnes.pu, colonnes.tva, ...colonnes.autres].filter(Boolean);
+      let des = '', qte = '', pu = '', tva = '';
+      for (const m of l.morceaux) {
+        if (m.x < colonnes.qte.x - 8) { des += (des ? ' ' : '') + m.t; continue; }
+        const c = cols.reduce((a, b) => (Math.abs(centre(b) - centre(m)) < Math.abs(centre(a) - centre(m)) ? b : a));
+        if (c === colonnes.qte) qte = m.t; else if (c === colonnes.pu) pu = m.t; else if (c === colonnes.tva) tva = m.t;
+      }
+      const q = lireNombreImport(qte);
+      if (des && q > 0) devis.push({ nom: des, qte: Math.round(q * 1000) / 1000, pu: pu ? lireNombreImport(pu) || 0 : 0, tva: tva ? lireNombreImport(tva) || 0 : 0, rubrique });
+      else if (des && !qte && des.length <= 40 && !/\d+[.,]\d{2}\s*€/.test(ligneTexte)) rubrique = des; // titre de rubrique (Goûter, Dessert…)
+    }
+    texte += '\n';
   }
-  if (texte.replace(/\s/g, '').length >= 15) return texte.trim();
+  if (devis.length) return { texte: texte.trim(), horsTableau: horsTableau.trim(), devis };
+  if (texte.replace(/\s/g, '').length >= 15) return { texte: texte.trim() };
   // 2. PDF scanné (des images) : on lit les 3 premières pages comme des photos
   const textes = [];
   for (let n = 1; n <= Math.min(nb, 3); n++) {
@@ -1823,12 +1854,12 @@ async function lirePdfImport(fichier) {
     await page.render({ canvasContext: g, canvas: c, viewport: vue }).promise;
     textes.push(await lireImageImport(c, nb > 1 ? `la page ${n} / ${Math.min(nb, 3)}` : 'la page scannée'));
   }
-  return textes.join('\n\n').trim();
+  return { texte: textes.join('\n\n').trim() };
 }
 
 const NOMBRES_IMPORT = { un: 1, une: 1, deux: 2, deu: 2, troi: 3, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, trente: 30, quarante: 40, cinquante: 50, douzaine: 12 };
 const MOTS_VIDES = new Set(['de', 'd', 'du', 'des', 'x', 'fois', 'foi', 'piece', 'pieces', 'pce', 'pcs', 'ex', 'unite', 'unites', 'le', 'la', 'les']);
-const RE_TEL = /(?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d{2}){4}/g;
+const RE_TEL = /(?<![\dA-Za-z])(?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d{2}){4}(?![\d])/g;
 function quantiteTexte(t, i) {
   const a = t[i]; if (!a) return null;
   if (a === 'demi' && t[i + 1] === 'douzaine') return { v: 6, n: 2 };
@@ -1869,7 +1900,7 @@ function analyserTexteCommande(texte) {
   // Téléphone et nom
   const tel = (brut.match(RE_TEL) || [])[0];
   if (tel) res.tel = telPropre(tel).replace(/^33/, '0').replace(/(\d{2})(?=\d)/g, '$1 ');
-  const nm = brut.match(/(?:[Jj]e suis|[Cc]['’]est|[Dd]e la part de|[Nn]om\s*:|[Cc]lient\s*:|\b(?:Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.))\s*((?:Mme|M\.|Mr)?\s*[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+(?:[ \t]+(?:(?:de|du|des|la|le|les|d['’])[ \t]*)?[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+){0,3})/);
+  const nm = brut.match(/(?:[Jj]e suis|[Cc]['’]est|[Dd]e la part de|[Nn]om\s*:|[Cc]lient\s*:|\b(?:Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.))\s*((?:Mme|M\.|Mr)?\s*[A-ZÉÈÀÂÎÔ][\wÀ-ÖØ-öø-ÿ'’-]+(?:[ \t]+(?:(?:de|du|des|la|le|les|d['’])[ \t]*)?[A-ZÉÈÀÂÎÔ][\wÀ-ÖØ-öø-ÿ'’-]+){0,3})/);
   if (nm) {
     const civ = brut.slice(nm.index).match(/^(Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.)/);
     res.nom = ((civ ? civ[1] + ' ' : '') + nm[1]).replace(/\s+/g, ' ').trim().split(' ').filter((m, i) => !i || !/^(merci|bonjour|bonsoir|bonne|cordialement|tel|tél|portable)$/i.test(m)).join(' ');
@@ -1909,6 +1940,7 @@ function analyserTexteCommande(texte) {
     const propre = sansAccent(seg).replace(/['’]/g, ' ').replace(RE_TEL, ' ')
       .replace(/\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b/g, ' ')          // dates
       .replace(/\b\d{1,2}\s*h\s*\d{0,2}\b|\b\d{1,2}:\d{2}\b/g, ' ')       // heures
+      .replace(/\b(\d{1,4})[.,]00\b(?!\s*(?:€|eur))/g, '$1')            // « 3,00 » = 3
       .replace(/\d+[.,]\d{1,2}\s*(?:€|eur\w*)?|\d+\s*(?:€|eur\w*)/g, ' ') // prix
       .replace(/\b(?:le|du|pour le)\s+\d{1,2}(?:er)?\b/g, ' ')            // « le 24 »
       .replace(/\b\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/g, ' ')
@@ -1945,13 +1977,21 @@ function analyserTexteCommande(texte) {
   }
   return res;
 }
-function importerTexte(texte, source) {
-  const r = analyserTexteCommande(texte);
+function ligneDevisImport(d) {
+  const t = nomArticleNormal(sansAccent(d.nom).replace(/\b(\d+)\s*(?:kilos?|kg)\b/g, '$1kg').replace(/\b(\d+)\s*(?:grammes?|gr?)\b/g, '$1g')).split(' ').filter(Boolean);
+  const art = t.length ? articleTexte(t, 0) : null;
+  const a = art && art.n === t.length ? art.a : null;
+  if (a) return { brut: a.nom, articleId: a.id, qte: d.qte, note: d.rubrique, prix: d.pu || a.prix, ancienId: a.id };
+  return { brut: d.nom, articleId: '+', nomLibre: majusculeLibre(d.nom), qte: d.qte, note: d.rubrique, prix: d.pu, tva: d.tva || 5.5, ancienId: '+' };
+}
+function importerTexte(texte, source, pdf = null) {
+  const r = analyserTexteCommande(pdf ? pdf.horsTableau : texte); // date, heure, client : hors du tableau
+  if (pdf) r.lignes = pdf.devis.map(ligneDevisImport);
   importSource = null; importPasses = false;
   importEtat = { fichier: source, texte: true, commandes: [{ date: r.date, heure: r.heure, lignes: r.lignes }], erreurs: [] };
   if (!$('#im-tel').value.trim() && r.tel) $('#im-tel').value = r.tel;
   if (!$('#im-nom').value.trim()) { const cl = r.tel ? trouverClient({ tel: r.tel }) : null; $('#im-nom').value = cl?.nom || r.nom || ''; }
-  $('#im-texte-info').textContent = r.lignes.length ? `${r.lignes.length} article(s) repéré(s) — corrigez le texte puis relisez si besoin` : 'Aucun article repéré : corrigez le texte (ex. « 3 baguettes ») puis relisez';
+  $('#im-texte-info').textContent = pdf ? `Tableau du document lu : ${r.lignes.length} ligne(s), prix du document repris` : r.lignes.length ? `${r.lignes.length} article(s) repéré(s) — corrigez le texte puis relisez si besoin` : 'Aucun article repéré : corrigez le texte (ex. « 3 baguettes ») puis relisez';
   majClientImport();
   if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -2003,9 +2043,9 @@ async function chargerFichierImport(fichier) {
   const estPdf = fichier.type === 'application/pdf' || /\.pdf$/i.test(fichier.name || '');
   if (estPdf || /^image\//.test(fichier.type) || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(fichier.name || '')) {
     try {
-      const texte = estPdf ? await lirePdfImport(fichier) : await lireImageImport(fichier);
-      $('#im-coller').open = true; $('#im-texte').value = texte.trim();
-      importerTexte(texte, fichier.name || 'capture');
+      const lu = estPdf ? await lirePdfImport(fichier) : { texte: await lireImageImport(fichier) };
+      $('#im-coller').open = true; $('#im-texte').value = lu.texte.trim();
+      importerTexte(lu.texte, fichier.name || 'capture', lu.devis ? lu : null);
     } catch (err) {
       importEtat = null; importSource = null;
       $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message || (estPdf ? 'PDF illisible' : 'Image illisible'))}</div>`;
@@ -2261,7 +2301,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
         client: { id: idClient || undefined, nom, tel }, retrait: { date: c.date, heure: c.heure || heureDefaut },
         mode: importMode, livraison: { adresse },
         lignes: lignesValides(c).map((l) => {
-          if (l.articleId === '+') return { cle: nouvelId(), articleId: 'libre-' + nomArticleNormal(l.nomLibre).replace(/\s+/g, '-'), nom: l.nomLibre, rayon: 'DIVERS', prix: l.prix, tva: 5.5, qte: l.qte, note: l.note };
+          if (l.articleId === '+') return { cle: nouvelId(), articleId: 'libre-' + nomArticleNormal(l.nomLibre).replace(/\s+/g, '-'), nom: l.nomLibre, rayon: 'DIVERS', prix: l.prix, tva: l.tva || 5.5, qte: l.qte, note: l.note };
           const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note };
         }),
         note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'le fichier « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
