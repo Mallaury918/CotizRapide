@@ -114,6 +114,7 @@ textarea{resize:vertical}
 .im-cmd select,.im-cmd input{min-height:38px;font-size:14px;max-width:100%}
 .im-alerte{background:#fff4e0;color:#8a4a06;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .im-erreur{background:#fdecea;color:#8c1d17;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
+.im-source{display:grid;gap:8px;background:#f4efe6;border-radius:12px;padding:10px;margin-bottom:10px}.im-source select{min-height:42px;font-size:15px}
 .im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
@@ -462,6 +463,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <details class="aide-format">
           <summary>Quelle présentation pour le fichier ?</summary>
           <p><b>Présentation « liste »</b> : une ligne par article, avec les colonnes <b>Date</b>, <b>Article</b>, <b>Quantité</b>, et si besoin <b>Heure</b>, <b>Précision</b>, <b>Prix</b>.</p>
+          <p><b>Grille du mois</b> (un onglet par mois, ex. « DECEMBRE 2026 ») : les jours en lignes, les articles en titres de colonnes, et un bloc de colonnes par client avec son nom au-dessus. L'onglet du mois en cours est choisi tout seul ; les clients s'importent l'un après l'autre.</p>
           <p><b>Présentation « tableau »</b> : les articles en première colonne, une colonne par date, les quantités dans les cases (pratique pour une commande à la semaine).</p>
           <p>Les noms d'articles sont reconnus même sans accents ni majuscules ; ceux qui ne sont pas trouvés pourront être choisis à la main. Anciens fichiers .xls : les enregistrer en .xlsx depuis Excel.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1427,38 +1429,45 @@ async function lireXlsx(buf) {
   };
   const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
   const tous = (doc, tag) => [...doc.getElementsByTagNameNS('*', tag)];
-  // Première feuille du classeur
-  let chemin = null;
-  const wb = await lire('xl/workbook.xml'), rels = await lire('xl/_rels/workbook.xml.rels');
-  if (wb && rels) {
-    const feuille = tous(xml(wb), 'sheet')[0];
-    const rid = feuille && [...feuille.attributes].find((a) => a.localName === 'id')?.value;
-    const rel = tous(xml(rels), 'Relationship').find((r) => r.getAttribute('Id') === rid);
-    if (rel) chemin = rel.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/');
-  }
-  if (!chemin || !entrees[chemin]) chemin = Object.keys(entrees).filter((k) => /^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort()[0];
-  if (!chemin) throw new Error('Aucune feuille trouvée dans le fichier.');
   const ss = await lire('xl/sharedStrings.xml');
   const partages = ss ? tous(xml(ss), 'si').map((si) => tous(si, 't').map((t) => t.textContent).join('')) : [];
-  const lignes = [];
-  for (const row of tous(xml(await lire(chemin)), 'row')) {
-    const r = Number(row.getAttribute('r')) - 1; const ligne = [];
-    let col = 0;
-    for (const c of tous(row, 'c')) {
-      const ref = c.getAttribute('r');
-      if (ref) { col = 0; for (const ch of ref.replace(/\d+/g, '')) col = col * 26 + ch.charCodeAt(0) - 64; col--; }
-      const t = c.getAttribute('t'); const v = tous(c, 'v')[0]?.textContent;
-      let val = '';
-      if (t === 's') val = partages[Number(v)] ?? '';
-      else if (t === 'inlineStr') val = tous(c, 't').map((x) => x.textContent).join('');
-      else if (t === 'str' || t === 'e') val = v ?? '';
-      else if (t === 'b') val = v === '1' ? 'VRAI' : 'FAUX';
-      else val = v === undefined ? '' : Number(v);
-      ligne[col] = val; col++;
+  const lireFeuille = async (chemin) => {
+    const lignes = [];
+    for (const row of tous(xml(await lire(chemin)), 'row')) {
+      const r = Number(row.getAttribute('r')) - 1; const ligne = [];
+      let col = 0;
+      for (const c of tous(row, 'c')) {
+        const ref = c.getAttribute('r');
+        if (ref) { col = 0; for (const ch of ref.replace(/\d+/g, '')) col = col * 26 + ch.charCodeAt(0) - 64; col--; }
+        const t = c.getAttribute('t'); const v = tous(c, 'v')[0]?.textContent;
+        let val = '';
+        if (t === 's') val = partages[Number(v)] ?? '';
+        else if (t === 'inlineStr') val = tous(c, 't').map((x) => x.textContent).join('');
+        else if (t === 'str' || t === 'e') val = v ?? '';
+        else if (t === 'b') val = v === '1' ? 'VRAI' : 'FAUX';
+        else val = v === undefined ? '' : Number(v);
+        ligne[col] = val; col++;
+      }
+      lignes[r >= 0 ? r : lignes.length] = ligne;
     }
-    lignes[r >= 0 ? r : lignes.length] = ligne;
+    return [...lignes].map((l) => [...(l || [])].map((x) => x ?? ''));
+  };
+  // Les feuilles visibles, dans l'ordre des onglets
+  const feuilles = [];
+  const wb = await lire('xl/workbook.xml'), rels = await lire('xl/_rels/workbook.xml.rels');
+  if (wb && rels) {
+    const liens = tous(xml(rels), 'Relationship');
+    for (const f of tous(xml(wb), 'sheet')) {
+      if (/hidden/i.test(f.getAttribute('state') || '')) continue;
+      const rid = [...f.attributes].find((a) => a.localName === 'id')?.value;
+      const rel = liens.find((r) => r.getAttribute('Id') === rid);
+      const chemin = rel && rel.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/');
+      if (chemin && entrees[chemin]) feuilles.push({ nom: (f.getAttribute('name') || '').trim(), lignes: await lireFeuille(chemin) });
+    }
   }
-  return [...lignes].map((l) => [...(l || [])].map((x) => x ?? ''));
+  if (!feuilles.length) for (const k of Object.keys(entrees).filter((k) => /^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort()) feuilles.push({ nom: '', lignes: await lireFeuille(k) });
+  if (!feuilles.length) throw new Error('Aucune feuille trouvée dans le fichier.');
+  return feuilles;
 }
 
 function lireCsv(texte) {
@@ -1485,7 +1494,7 @@ async function lireFichierTableur(fichier) {
   if (u8[0] === 0xd0 && u8[1] === 0xcf) throw new Error('Ancien format Excel (.xls) : ouvrez-le dans Excel et enregistrez-le en .xlsx.');
   let texte = new TextDecoder('utf-8').decode(buf);
   if (texte.includes('�')) texte = new TextDecoder('windows-1252').decode(buf); // CSV enregistré par Excel en français
-  return lireCsv(texte);
+  return [{ nom: '', lignes: lireCsv(texte) }];
 }
 
 // --- Interprétation des valeurs
@@ -1523,14 +1532,123 @@ function trouverArticleImport(nom) {
   return contient.length === 1 ? contient[0] : null;
 }
 
+// --- Grille mensuelle : une feuille par mois, jours en lignes, un bloc de colonnes d'articles par client
+const MOIS_IMPORT = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+const JOURS_IMPORT = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+function moisImport(texte) { // « DECEMBRE 2026 », « AOUT 26 », « Janvier2026 », « Boulangerie_DECEMBRE_26.xlsx »
+  const t = sansAccent(texte).replace(/[^a-z0-9]+/g, ' ');
+  const mo = MOIS_IMPORT.findIndex((m) => new RegExp('(^|[^a-z])' + m + '(?![a-z])').test(t));
+  if (mo < 0) return null;
+  let a = (t.match(/(?:^|\D)(20\d\d)(?!\d)/) || [])[1];
+  if (!a) { const m2 = t.match(/(?:^|\D)(\d\d)(?!\d)/); if (m2 && Number(m2[1]) >= 20 && Number(m2[1]) <= 60) a = 2000 + Number(m2[1]); }
+  return { mo: mo + 1, a: a ? Number(a) : null };
+}
+function anneeOnglet(feuilles, i) {
+  const m = moisImport(feuilles[i].nom); if (!m || m.a) return null;
+  for (let k = i - 1; k >= 0; k--) { const p = moisImport(feuilles[k].nom); if (p && p.a) return m.mo >= p.mo ? p.a : p.a + 1; }
+  for (let k = i + 1; k < feuilles.length; k++) { const p = moisImport(feuilles[k].nom); if (p && p.a) return m.mo <= p.mo ? p.a : p.a - 1; }
+  return null;
+}
+function analyserGrille(lignes, nomFeuille, nomFichier, anneeIndice) {
+  // Ligne de titres : au moins 2 articles du catalogue reconnus
+  let h = -1, blocs = [];
+  for (let r = 0; r < Math.min(lignes.length, 8) && h < 0; r++) {
+    const runs = []; let cur = null;
+    lignes[r].forEach((x, i) => {
+      const t = typeof x === 'string' ? x.trim() : '';
+      const ok = t && !/^(jour|date|total|semaine|mois)/.test(sansAccent(t)) && !JOURS_IMPORT.some((j) => sansAccent(t).startsWith(j));
+      if (!ok) { cur = null; return; }
+      if (!cur || cur.cols[cur.cols.length - 1] !== i - 1) runs.push(cur = { cols: [] });
+      cur.cols.push(i);
+    });
+    const avecArticles = runs.filter((b) => b.cols.some((c) => trouverArticleImport(lignes[r][c])));
+    if (avecArticles.reduce((n, b) => n + b.cols.filter((c) => trouverArticleImport(lignes[r][c])).length, 0) >= 2) { h = r; blocs = avecArticles; }
+  }
+  if (h < 0) return null;
+  const colsArticles = new Set(blocs.flatMap((b) => b.cols));
+  // Nom du client : le titre au-dessus du bloc
+  blocs.forEach((b) => {
+    b.titre = '';
+    for (let r = h - 1; r >= 0 && !b.titre; r--) for (let c = Math.max(0, b.cols[0] - 1); c <= b.cols[b.cols.length - 1] && !b.titre; c++) {
+      const t = String(lignes[r][c] ?? '').trim();
+      if (t && !moisImport(t)) b.titre = t;
+    }
+    b.brutes = []; b.erreurs = [];
+  });
+  // Mois et année : nom de la feuille, sinon nom du fichier
+  const mf = moisImport(nomFeuille), mfi = moisImport(nomFichier);
+  let mois = mf || mfi;
+  if (mois && !mois.a) {
+    if (anneeIndice) mois.a = anneeIndice;
+    else if (mfi && mfi.a && mfi.mo === mois.mo) mois.a = mfi.a;
+    else { // l'année la plus proche d'aujourd'hui
+      const y = new Date().getFullYear(), auj = new Date();
+      mois.a = [y - 1, y, y + 1].sort((a, b) => Math.abs(new Date(a, mois.mo - 1, 15) - auj) - Math.abs(new Date(b, mois.mo - 1, 15) - auj))[0];
+    }
+  }
+  const avert = []; let mauvaisJour = 0, exemple = '', dernierJour = 0;
+  for (let r = h + 1; r < lignes.length; r++) {
+    const l = lignes[r];
+    if (l.some((x, i) => !colsArticles.has(i) && /^total/.test(sansAccent(String(x).trim())))) break;
+    let jour = null, nomJour = null;
+    l.forEach((v, i) => {
+      if (colsArticles.has(i) || jour !== null && nomJour !== null) return;
+      if (typeof v === 'number') {
+        if (jour === null && Number.isInteger(v) && v >= 1 && v <= 31) jour = v;
+        else if (jour === null && v > 20000 && v < 80000) jour = lireDateImport(v);
+        return;
+      }
+      const t = sansAccent(v).trim(); if (!t) return;
+      const j = JOURS_IMPORT.findIndex((x) => t.startsWith(x) || t === x.slice(0, 3));
+      if (j >= 0 && nomJour === null) nomJour = j;
+      const m = t.match(/^(?:[a-z]+\.?\s+)?(\d{1,2})(?!\d)/);
+      if (m && jour === null && Number(m[1]) >= 1 && Number(m[1]) <= 31) jour = Number(m[1]);
+    });
+    const remplie = blocs.some((b) => b.cols.some((c) => String(l[c] ?? '').trim() !== ''));
+    if (!remplie) continue;
+    let date = typeof jour === 'string' ? jour : null;
+    if (typeof jour === 'number') {
+      if (!mois) throw new Error(`Mois introuvable : mettez le mois et l'année dans le nom de l'onglet (ex. « DECEMBRE 2026 »).`);
+      const iso = `${mois.a}-${pad(mois.mo)}-${pad(jour)}`;
+      if (isoJour(new Date(iso + 'T12:00')) === iso) date = iso;
+    }
+    if (!date && jour === null && dernierJour >= 28) break; // totaux du mois
+    if (date) dernierJour = Number(date.slice(8));
+    if (!date && typeof jour === 'number') { blocs[0].erreurs.push(`Le ${jour} n'existe pas ce mois-ci : ligne ignorée`); continue; }
+    if (!date) { blocs[0].erreurs.push(`Une ligne sans jour lisible a été ignorée (« ${l.filter((x) => String(x).trim()).slice(0, 4).join(' · ')} »)`); continue; }
+    if (nomJour !== null && new Date(date + 'T12:00').getDay() !== nomJour) { mauvaisJour++; if (!exemple) exemple = `le ${jourCourt(date)} est noté « ${JOURS_IMPORT[nomJour]} »`; }
+    for (const b of blocs) for (const c of b.cols) {
+      const brut = l[c]; if (String(brut ?? '').trim() === '') continue;
+      const nom = String(lignes[h][c]).trim(), qte = lireNombreImport(brut);
+      if (!(qte > 0)) { if (String(brut).trim() !== '0') b.erreurs.push(`« ${nom} » le ${jourCourt(date)} : quantité illisible (« ${brut} »)`); continue; }
+      b.brutes.push({ date, heure: '', nom, qte, note: '', prix: 0 });
+    }
+  }
+  if (mauvaisJour) avert.push(`Jours de la semaine différents du calendrier sur ${mauvaisJour} ligne(s) (${exemple}) : vérifiez que l'onglet est bien le bon mois / la bonne année.`);
+  const nomMois = mois ? `${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][mois.mo - 1]} ${mois.a}` : '';
+  return { grille: true, mois: nomMois, avert, blocs: blocs.map((b) => ({ titre: b.titre, erreurs: b.erreurs, commandes: grouperImport(b.brutes) })) };
+}
+
+function grouperImport(brutes) {
+  const groupes = new Map();
+  for (const b of brutes) {
+    const cle = b.date + ' ' + b.heure;
+    if (!groupes.has(cle)) groupes.set(cle, { date: b.date, heure: b.heure, lignes: [] });
+    const a = trouverArticleImport(b.nom);
+    groupes.get(cle).lignes.push({ brut: b.nom, articleId: a ? a.id : '', qte: b.qte, note: b.note, prix: b.prix || (a ? a.prix : 0) });
+  }
+  return [...groupes.values()].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+}
+
 // --- Du tableau de cellules aux commandes
-function analyserTableur(lignes) {
+function analyserTableur(lignes, nomFeuille = '', nomFichier = '', anneeIndice = null) {
   lignes = lignes.filter((l) => l && l.some((x) => String(x).trim() !== ''));
   if (lignes.length < 2) throw new Error('Le fichier est vide ou ne contient que des titres.');
   const titres = lignes[0].map((x) => nomArticleNormal(x));
   const col = (...mots) => titres.findIndex((t) => mots.some((m) => t.startsWith(m)));
   const cDate = col('date', 'jour'), cArt = col('article', 'produit', 'designation', 'libelle'), cQte = col('quantite', 'qte', 'qt', 'nombre', 'nb');
   const brutes = []; const erreurs = [];
+  if (!(cDate >= 0 && cArt >= 0 && cQte >= 0)) { const g = analyserGrille(lignes, nomFeuille, nomFichier, anneeIndice); if (g) return g; }
   if (cDate >= 0 && cArt >= 0 && cQte >= 0) { // présentation « liste »
     const cHeure = col('heure'), cNote = col('precision', 'remarque', 'note', 'commentaire'), cPrix = col('prix');
     let dateCourante = null, heureCourante = '';
@@ -1547,7 +1665,7 @@ function analyserTableur(lignes) {
     });
   } else { // présentation « tableau » : articles en lignes, dates en colonnes
     const dates = lignes[0].map((x, i) => (i === 0 ? null : lireDateImport(x)));
-    if (!dates.some(Boolean)) throw new Error('Présentation non reconnue : il faut des colonnes « Date », « Article » et « Quantité », ou bien des dates en titre de colonnes (voir les modèles).');
+    if (!dates.some(Boolean)) throw new Error('Présentation non reconnue : il faut des colonnes « Date », « Article » et « Quantité », des dates en titre de colonnes, ou une grille du mois avec les articles en titre de colonnes (voir « Quelle présentation pour le fichier ? »).');
     lignes.slice(1).forEach((l, i) => {
       const nom = String(l[0] ?? '').trim(); if (!nom) return;
       dates.forEach((d, c) => {
@@ -1559,18 +1677,11 @@ function analyserTableur(lignes) {
     });
   }
   if (!brutes.length && !erreurs.length) throw new Error('Aucune quantité trouvée dans le fichier.');
-  const groupes = new Map();
-  for (const b of brutes) {
-    const cle = b.date + ' ' + b.heure;
-    if (!groupes.has(cle)) groupes.set(cle, { date: b.date, heure: b.heure, lignes: [] });
-    const a = trouverArticleImport(b.nom);
-    groupes.get(cle).lignes.push({ brut: b.nom, articleId: a ? a.id : '', qte: b.qte, note: b.note, prix: b.prix || (a ? a.prix : 0) });
-  }
-  return { commandes: [...groupes.values()].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)), erreurs };
+  return { commandes: grouperImport(brutes), erreurs };
 }
 
 // --- Écran d'import
-let importEtat = null, importVendeur = '', importMode = 'retrait';
+let importEtat = null, importSource = null, importPasses = false, importVendeur = '', importMode = 'retrait';
 function rendreImport() {
   if (!importVendeur) importVendeur = vendeurPrevu() || Stock.lire('boulangerie-vendeur') || '';
   $('#im-vendeurs').innerHTML = VENDEURS.map((x) => `<button type="button" class="puce ${x === importVendeur ? 'actif' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
@@ -1601,16 +1712,54 @@ $('#im-tel').addEventListener('input', majClientImport);
 
 async function chargerFichierImport(fichier) {
   if (!fichier) return;
-  try {
-    const lignes = await lireFichierTableur(fichier);
-    importEtat = { fichier: fichier.name, ...analyserTableur(lignes) };
-  } catch (err) {
-    importEtat = null;
+  let feuilles;
+  try { feuilles = await lireFichierTableur(fichier); } catch (err) {
+    importEtat = null; importSource = null;
     $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message)}</div>`;
     return;
   }
-  rendreApercuImport();
+  importPasses = false;
+  importSource = { fichier: fichier.name, feuilles, iFeuille: 0, iBloc: 0, blocs: null, faits: new Set() };
+  choisirImport(feuilleParDefaut(feuilles, fichier.name));
   if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+// Onglet proposé : celui qui a le plus de jours à venir (le mois en cours), sinon le dernier lisible
+function feuilleParDefaut(feuilles, nomFichier) {
+  const t = aujourdHui(); let choix = -1, max = 0, dernier = 0;
+  feuilles.forEach((f, i) => {
+    try {
+      const an = analyserTableur(f.lignes, f.nom, nomFichier, anneeOnglet(feuilles, i));
+      const cmds = an.blocs ? an.blocs.flatMap((b) => b.commandes) : an.commandes;
+      if (!cmds.length) return;
+      dernier = i;
+      const n = cmds.filter((c) => c.date >= t).length;
+      if (n && n >= max) { max = n; choix = i; }
+    } catch (err) { /* onglet sans commandes */ }
+  });
+  return choix >= 0 ? choix : dernier;
+}
+function choisirImport(iF, iB = 0) {
+  const s = importSource; s.iFeuille = iF;
+  const f = s.feuilles[iF];
+  try {
+    const an = analyserTableur(f.lignes, f.nom, s.fichier, anneeOnglet(s.feuilles, iF));
+    s.blocs = an.blocs || null; s.mois = an.mois || ''; s.avert = an.avert || [];
+    if (an.blocs) {
+      s.iBloc = Math.min(iB, an.blocs.length - 1);
+      const b = an.blocs[s.iBloc];
+      importEtat = { fichier: s.fichier, commandes: b.commandes, erreurs: b.erreurs };
+      if (b.titre) { // le client du bloc, avec son téléphone s'il est déjà connu
+        const cl = trouverClient({ nom: b.titre });
+        $('#im-nom').value = cl?.nom || b.titre; $('#im-tel').value = cl?.tel || '';
+        $('#im-adresse').value = cl?.adresse || '';
+        rendreImport(); majClientImport(); return;
+      }
+    } else importEtat = { fichier: s.fichier, commandes: an.commandes, erreurs: an.erreurs };
+  } catch (err) {
+    s.blocs = null; s.avert = [];
+    importEtat = { fichier: s.fichier, commandes: [], erreurs: [], fatale: err.message };
+  }
+  rendreApercuImport();
 }
 $('#im-fichier').addEventListener('change', (e) => { chargerFichierImport(e.target.files[0]); e.target.value = ''; });
 const zoneImport = $('#im-zone');
@@ -1622,21 +1771,31 @@ const optionsArticles = (choisi) => '<option value="">— Choisir l\'article —
   + articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom)).map((a) => `<option value="${esc(a.id)}" ${a.id === choisi ? 'selected' : ''}>${esc(a.nom)}${a.prix ? ' – ' + euros(a.prix) : ''}</option>`).join('');
 
 function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-'); }
+const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => importPasses || c.date >= aujourdHui()) : []);
 function problemesImport() {
   if (!importEtat) return 0;
-  return importEtat.commandes.reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
+  return commandesRetenues().reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
 }
 
 function rendreApercuImport() {
   const z = $('#im-apercu');
   if (!importEtat) { if (!z.querySelector('.im-erreur')) z.innerHTML = '<div class="vide">L\'aperçu des commandes apparaîtra ici après le choix du fichier.</div>'; return; }
-  const { commandes, erreurs } = importEtat;
+  const src = importSource;
+  const barre = src && (src.feuilles.length > 1 || (src.blocs && src.blocs.length > 1)) ? `<div class="im-source">
+      ${src.feuilles.length > 1 ? `<label class="champ"><span>Onglet du fichier${src.mois ? ` · <b>${esc(src.mois)}</b>` : ''}</span><select id="im-feuille">${src.feuilles.map((f, i) => `<option value="${i}" ${i === src.iFeuille ? 'selected' : ''}>${esc(f.nom || 'Feuille ' + (i + 1))}</option>`).join('')}</select></label>` : ''}
+      ${src.blocs && src.blocs.length > 1 ? `<div class="champ"><span>Client du fichier (un à la fois)</span><div class="raccourcis">${src.blocs.map((b, i) => `<button type="button" class="puce ${i === src.iBloc ? 'actif' : ''}" data-bloc="${i}">${src.faits.has(src.iFeuille + ':' + i) ? '✅ ' : ''}${esc(b.titre || 'Client ' + (i + 1))}</button>`).join('')}</div></div>` : ''}
+    </div>` : '';
+  if (importEtat.fatale) { z.innerHTML = barre + `<div class="im-erreur">⚠️ ${esc(importEtat.fatale)}</div>`; return; }
+  const { erreurs } = importEtat;
+  const commandes = commandesRetenues();
+  const passees = importEtat.commandes.filter((c) => c.date < aujourdHui()).length;
   const parId = new Map(Donnees.articles.map((a) => [a.id, a]));
   const nomC = sansAccent($('#im-nom').value.trim()), telC = telPropre($('#im-tel').value);
   const memePersonne = (x) => (telC.length >= 10 && telPropre(x.tel) === telC) || (!!nomC && sansAccent((x.nom || '').trim()) === nomC);
   const t = aujourdHui();
   let total = 0, nbArt = 0;
-  const html = commandes.map((c, ic) => {
+  const html = commandes.map((c) => {
+    const ic = importEtat.commandes.indexOf(c);
     const valides = lignesValides(c);
     const st = valides.reduce((s, l) => s + l.prix * l.qte, 0); total += st; nbArt += valides.reduce((s, l) => s + l.qte, 0);
     const doublon = Donnees.commandes.some((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonne(x.client));
@@ -1656,18 +1815,22 @@ function rendreApercuImport() {
       }).join('')}</table></div>`;
   }).join('');
   const pb = problemesImport();
-  z.innerHTML = `<h2 style="margin-top:0;font-size:19px">Aperçu : ${esc(importEtat.fichier)}</h2>
+  z.innerHTML = `<h2 style="margin-top:0;font-size:19px">Aperçu : ${esc(importEtat.fichier)}</h2>${barre}
+    ${(src?.avert || []).map((a) => `<div class="im-alerte">⚠️ ${esc(a)}</div>`).join('')}
+    ${passees ? `<div class="im-alerte">${importPasses ? `Les ${passees} jour(s) déjà passé(s) sont inclus.` : `${passees} jour(s) déjà passé(s) ne ser${passees > 1 ? 'ont' : 'a'} pas importé(s).`} <button type="button" class="btn petit" id="im-passes">${importPasses ? 'Les retirer' : 'Les importer quand même'}</button></div>` : ''}
+    ${!commandes.length ? '<div class="vide">Aucune commande à importer pour ce client sur cet onglet.</div>' : ''}
     ${erreurs.length ? `<div class="im-erreur"><b>${erreurs.length} ligne(s) ignorée(s) :</b><br>${erreurs.slice(0, 12).map(esc).join('<br>')}${erreurs.length > 12 ? '<br>…' : ''}</div>` : ''}
     ${pb ? `<div class="im-alerte">${pb} ligne(s) en rouge à compléter : choisissez l'article (ou « Ne pas importer ») et indiquez le prix s'il est demandé.</div>` : ''}
     ${html}
     <div class="im-bas">
       <div style="flex:1"><b>${commandes.length} commande${commandes.length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
       <button class="btn" id="im-annuler">Annuler</button>
-      <button class="btn prim" id="im-valider" ${pb ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
+      <button class="btn prim" id="im-valider" ${pb || !commandes.length ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
     </div>`;
 }
 
 $('#im-apercu').addEventListener('change', (e) => {
+  if (e.target.id === 'im-feuille') { choisirImport(Number(e.target.value), 0); return; }
   const tr = e.target.closest('tr[data-il]'); const cmd = e.target.closest('[data-ic]'); if (!tr || !cmd) return;
   const l = importEtat.commandes[Number(cmd.dataset.ic)].lignes[Number(tr.dataset.il)];
   if (e.target.matches('[data-choix]')) {
@@ -1683,7 +1846,10 @@ $('#im-apercu').addEventListener('change', (e) => {
   rendreApercuImport();
 });
 $('#im-apercu').addEventListener('click', async (e) => {
-  if (e.target.id === 'im-annuler') { importEtat = null; rendreApercuImport(); return; }
+  if (e.target.id === 'im-annuler') { importEtat = null; importSource = null; rendreApercuImport(); return; }
+  if (e.target.id === 'im-passes') { importPasses = !importPasses; rendreApercuImport(); return; }
+  const bloc = e.target.closest('[data-bloc]');
+  if (bloc) { choisirImport(importSource.iFeuille, Number(bloc.dataset.bloc)); return; }
   if (e.target.id !== 'im-valider') return;
   const nom = $('#im-nom').value.trim(), tel = $('#im-tel').value.trim();
   const manque = (el, msg) => { el.classList.add('manque'); el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus(); toast(msg); };
@@ -1691,7 +1857,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
   if (telPropre(tel).length < 10) return manque($('#im-tel'), telPropre(tel).length ? 'Numéro de téléphone incomplet (10 chiffres)' : 'Indiquez le téléphone du client');
   if (!importVendeur) return manque($('#im-vendeurs'), 'Touchez vos initiales (Prise par)');
   if (importMode === 'livraison' && !$('#im-adresse').value.trim()) return manque($('#im-adresse'), "Indiquez l'adresse de livraison");
-  const aCreer = importEtat.commandes.filter((c) => lignesValides(c).length);
+  const aCreer = commandesRetenues().filter((c) => lignesValides(c).length);
   if (!aCreer.length) return toast('Aucune ligne à importer');
   const bouton = e.target; bouton.disabled = true;
   const adresse = importMode === 'livraison' ? $('#im-adresse').value.trim() : '';
@@ -1719,10 +1885,20 @@ $('#im-apercu').addEventListener('click', async (e) => {
     importEtat.commandes = importEtat.commandes.filter((c) => !aCreer.slice(0, faites).includes(c));
     rendreApercuImport(); surChangementDistant(); return;
   }
-  toast(`✅ ${faites} commande${faites > 1 ? 's importées' : ' importée'} pour ${nom}`);
-  importEtat = null; $('#im-nom').value = ''; $('#im-tel').value = ''; $('#im-adresse').value = ''; majClientImport();
+  const fait = `✅ ${faites} commande${faites > 1 ? 's importées' : ' importée'} pour ${nom}`;
+  const src = importSource, plusieurs = src?.blocs && src.blocs.length > 1;
+  if (plusieurs) { // fichier à plusieurs clients : on passe au suivant
+    src.faits.add(src.iFeuille + ':' + src.iBloc);
+    const suivant = src.blocs.findIndex((b, i) => !src.faits.has(src.iFeuille + ':' + i));
+    if (suivant >= 0) {
+      toast(`${fait} — au tour de « ${src.blocs[suivant].titre || 'Client ' + (suivant + 1)} »`);
+      majRappels(); choisirImport(src.iFeuille, suivant); $('#im-apercu').scrollIntoView({ block: 'start' }); return;
+    }
+  }
+  toast(plusieurs ? '✅ Tous les clients de l\'onglet sont importés' : fait);
+  importEtat = null; importSource = null; $('#im-nom').value = ''; $('#im-tel').value = ''; $('#im-adresse').value = ''; majClientImport();
   majRappels();
-  $('#recherche-cmd').value = nom; filtrePeriode = 'avenir'; filtreStatut = 'toutes';
+  $('#recherche-cmd').value = plusieurs ? '' : nom; filtrePeriode = 'avenir'; filtreStatut = 'toutes';
   afficherVue('commandes');
 });
 
