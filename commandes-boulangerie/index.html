@@ -91,6 +91,8 @@ textarea{resize:vertical}
 .raccourcis{display:flex;gap:6px;flex-wrap:wrap}
 .oblig{color:#b3261e}
 .vendeurs .puce{min-width:64px;min-height:44px;font-size:16px;font-weight:700}
+.vendeurs.manque{outline:3px solid #b3261e55;outline-offset:4px;border-radius:12px}
+.vendeurs.manque .puce{border-color:#b3261e}
 input.manque,input.manque:focus{border-color:#b3261e!important;outline-color:#b3261e;box-shadow:0 0 0 3px #b3261e33}
 .raccourcis .puce{padding:6px 12px;min-height:38px;font-size:13px}
 .barre-enreg{position:sticky;bottom:-12px;margin:0 -12px -12px;padding:10px 12px 12px;background:var(--carte);border-top:1px solid var(--bord);display:flex;gap:8px;border-radius:0 0 var(--r) var(--r)}
@@ -329,7 +331,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
             <label class="case"><input type="checkbox" id="c-payee"> Déjà payée</label>
           </div>
           <div class="l"><span>Reste à payer</span><b id="t-reste">0,00 €</b></div>
-          <div class="champ"><span>Prise par</span><div class="raccourcis vendeurs" id="c-vendeurs"></div></div>
+          <div class="champ"><span>Prise par <span class="oblig">*</span></span><div class="raccourcis vendeurs" id="c-vendeurs"></div></div>
         </div>
         <div class="barre-enreg">
           <button class="btn rouge" id="btn-vider" title="Tout effacer">Effacer</button>
@@ -994,6 +996,7 @@ $('#c-vendeurs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return;
   brouillon.vendeur = brouillon.vendeur === b.dataset.v ? '' : b.dataset.v;
   Stock.ecrire('boulangerie-vendeur', brouillon.vendeur);
+  $('#c-vendeurs').classList.remove('manque');
   rendreVendeurs();
 });
 $('#c-payee').addEventListener('change', (e) => { brouillon.payee = e.target.checked; majTotaux(); });
@@ -1076,6 +1079,10 @@ $('#btn-enregistrer').addEventListener('click', async () => {
   if (!b.retrait.date) { toast('Indiquez la date de retrait'); $('#c-date').focus(); return; }
   if (b.mode === 'livraison' && !(b.livraison?.adresse || '').trim()) { toast("Indiquez l'adresse de livraison"); $('#c-adresse').focus(); return; }
   if (!b.lignes.length) { toast('Ajoutez au moins un article'); return; }
+  if (!b.vendeur) {
+    const v = $('#c-vendeurs'); v.classList.add('manque'); v.scrollIntoView({ block: 'center' });
+    toast('Touchez vos initiales (Prise par)'); return;
+  }
   const bouton = $('#btn-enregistrer'); bouton.disabled = true;
   try {
     const c = JSON.parse(JSON.stringify(b));
