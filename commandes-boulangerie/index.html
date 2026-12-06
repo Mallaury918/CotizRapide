@@ -94,6 +94,27 @@ textarea{resize:vertical}
 .case input{width:24px;height:24px;accent-color:var(--vert)}
 .raccourcis{display:flex;gap:6px;flex-wrap:wrap}
 .oblig{color:#b3261e}
+.import-grille{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:980px){.import-grille{grid-template-columns:minmax(0,1fr)}}
+.zone-fichier{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px 12px;border:2px dashed var(--bord);border-radius:14px;background:#fff;cursor:pointer;text-align:center;color:var(--doux)}
+.zone-fichier b{color:var(--brun);font-size:17px}
+.zone-fichier input{display:none}
+.zone-fichier.survol{border-color:var(--brun);background:#fbf4ea}
+.aide-format{margin-top:10px;font-size:14px}
+.aide-format summary{cursor:pointer;font-weight:700;color:var(--brun);padding:6px 0}
+.aide-client{font-size:14px;background:#f4efe6;border-radius:10px;padding:8px 10px;margin-top:6px}
+.im-cmd{border:1px solid var(--bord);border-radius:12px;padding:10px;margin-bottom:10px;background:#fff}
+.im-cmd h4{margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.im-cmd table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+.im-cmd td{padding:4px;border-top:1px solid #f0e8dc;vertical-align:middle}
+.im-cmd td.q{width:46px;text-align:right;font-weight:700;white-space:nowrap}
+.im-cmd td.m{width:104px;text-align:right;white-space:nowrap}
+.im-cmd td{overflow-wrap:anywhere}.im-cmd select{width:100%}
+.im-cmd tr.pb td{background:#fdecea}
+.im-cmd select,.im-cmd input{min-height:38px;font-size:14px;max-width:100%}
+.im-alerte{background:#fff4e0;color:#8a4a06;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
+.im-erreur{background:#fdecea;color:#8c1d17;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
+.im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
 .fen-code .points span.plein{background:var(--brun)}
@@ -103,7 +124,7 @@ textarea{resize:vertical}
 .vendeurs .puce{min-width:64px;min-height:44px;font-size:16px;font-weight:700}
 .vendeurs.manque{outline:3px solid #b3261e55;outline-offset:4px;border-radius:12px}
 .vendeurs.manque .puce{border-color:#b3261e}
-input.manque,input.manque:focus{border-color:#b3261e!important;outline-color:#b3261e;box-shadow:0 0 0 3px #b3261e33}
+input.manque,input.manque:focus,textarea.manque{border-color:#b3261e!important;outline-color:#b3261e;box-shadow:0 0 0 3px #b3261e33}
 .raccourcis .puce{padding:6px 12px;min-height:38px;font-size:13px}
 .barre-enreg{position:sticky;bottom:-12px;margin:0 -12px -12px;padding:10px 12px 12px;background:var(--carte);border-top:1px solid var(--bord);display:flex;gap:8px;border-radius:0 0 var(--r) var(--r)}
 #suggestions-clients{position:absolute;z-index:30;left:0;right:0;top:100%;background:#fff;border:1px solid var(--bord);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:240px;overflow:auto}
@@ -290,12 +311,14 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <button data-vue="production"><span class="ico">🥖</span><span>Production</span></button>
     <button data-vue="clients"><span class="ico">👤</span><span>Clients</span></button>
     <button data-vue="devis" class="secondaire"><span class="ico">📝</span><span>Devis</span></button>
+    <button data-vue="import" class="secondaire"><span class="ico">📥</span><span>Import</span></button>
     <button data-vue="articles" class="secondaire"><span class="ico">🏷️</span><span>Articles 🔒</span></button>
     <button data-vue="reglages" class="secondaire"><span class="ico">⚙️</span><span>Réglages 🔒</span></button>
     <button id="btn-plus" class="seul-tel" aria-haspopup="true"><span class="ico">☰</span><span>Plus</span></button>
   </nav>
   <div id="menu-plus" class="cache">
     <button data-vue="devis">📝 Devis</button>
+    <button data-vue="import">📥 Importer des commandes</button>
     <button data-vue="articles">🏷️ Articles 🔒</button>
     <button data-vue="reglages">⚙️ Réglages 🔒</button>
   </div>
@@ -413,6 +436,46 @@ td.num,th.num{text-align:right;white-space:nowrap}
   </section>
 
   <!-- CLIENTS -->
+  <section id="vue-import" class="vue">
+    <div class="import-grille">
+      <div class="carte" style="padding:14px">
+        <h2 style="margin-top:0">📥 Importer des commandes</h2>
+        <p style="color:var(--doux);margin-top:0">Toutes les commandes d'un client en une fois, depuis un fichier Excel (.xlsx) ou CSV. Une commande est créée pour chaque date (et heure) du fichier.</p>
+        <h3>1. Le client</h3>
+        <div class="grille2">
+          <label class="champ"><span>Nom <span class="oblig">*</span></span><input id="im-nom" autocomplete="off" placeholder="Nom du client"></label>
+          <label class="champ"><span>Téléphone <span class="oblig">*</span></span><input id="im-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="06…"></label>
+        </div>
+        <div id="im-client-connu" class="aide-client cache"></div>
+        <div class="choix-mode" id="im-mode" style="margin-top:8px">
+          <button type="button" data-mode="retrait" class="actif">🏪 Retrait sur place</button>
+          <button type="button" data-mode="livraison">🚚 Livraison</button>
+        </div>
+        <label class="champ cache" id="im-zone-adresse" style="margin-top:8px">Adresse de livraison<textarea id="im-adresse" rows="2"></textarea></label>
+        <label class="champ" style="margin-top:8px">Heure si le fichier n'en donne pas<input id="im-heure" type="time" step="300"></label>
+        <div class="champ" style="margin-top:8px"><span>Prise par <span class="oblig">*</span></span><div class="raccourcis vendeurs" id="im-vendeurs"></div></div>
+        <h3>2. Le fichier</h3>
+        <label class="zone-fichier" id="im-zone">
+          <input type="file" id="im-fichier" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+          <b>📄 Choisir le fichier</b><span>ou le glisser ici (Excel .xlsx ou .csv)</span>
+        </label>
+        <details class="aide-format">
+          <summary>Quelle présentation pour le fichier ?</summary>
+          <p><b>Présentation « liste »</b> : une ligne par article, avec les colonnes <b>Date</b>, <b>Article</b>, <b>Quantité</b>, et si besoin <b>Heure</b>, <b>Précision</b>, <b>Prix</b>.</p>
+          <p><b>Présentation « tableau »</b> : les articles en première colonne, une colonne par date, les quantités dans les cases (pratique pour une commande à la semaine).</p>
+          <p>Les noms d'articles sont reconnus même sans accents ni majuscules ; ceux qui ne sont pas trouvés pourront être choisis à la main. Anciens fichiers .xls : les enregistrer en .xlsx depuis Excel.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn petit" id="im-modele-liste">⬇️ Modèle « liste »</button>
+            <button class="btn petit" id="im-modele-tableau">⬇️ Modèle « tableau »</button>
+          </div>
+        </details>
+      </div>
+      <div class="carte" style="padding:14px" id="im-apercu">
+        <div class="vide">L'aperçu des commandes apparaîtra ici après le choix du fichier.</div>
+      </div>
+    </div>
+  </section>
+
   <section id="vue-clients" class="vue">
     <div id="clients-liste-zone">
       <div class="ligne-outils">
@@ -840,7 +903,7 @@ async function afficherVue(v) {
   Donnees.rafraichir();
   majRappels();
   $$('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v));
-  $('#btn-plus').classList.toggle('actif', ['devis', 'articles', 'reglages'].includes(v));
+  $('#btn-plus').classList.toggle('actif', ['devis', 'import', 'articles', 'reglages'].includes(v));
   $('#menu-plus').classList.add('cache');
   majBarrePanier();
   $$('.vue').forEach((s) => s.classList.toggle('active', s.id === 'vue-' + v));
@@ -848,6 +911,7 @@ async function afficherVue(v) {
   if (v === 'production') rendreProduction();
   if (v === 'articles') rendreAdmin();
   if (v === 'devis') rendreDevis();
+  if (v === 'import') rendreImport();
   if (v === 'clients') rendreClients();
   if (v === 'reglages') rendreReglages();
   if (v === 'nouvelle') rendreCatalogue();
@@ -1336,6 +1400,345 @@ function ouvrirCommande(id, vientDEtreEnregistree = false) {
 }
 
 function fermerFenetre() { const f = $('#fenetre'); f.classList.add('cache'); f.innerHTML = ''; f.onclick = null; }
+
+/* =========================================================
+   Import de commandes depuis un fichier Excel / CSV
+   ========================================================= */
+// --- Lecture des fichiers .xlsx (un .xlsx est un zip de fichiers XML) sans bibliothèque
+async function lireXlsx(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("Ce fichier n'est pas un fichier Excel .xlsx valide.");
+  const n = dv.getUint16(e + 10, true); let q = dv.getUint32(e + 16, true);
+  const entrees = {};
+  for (let i = 0; i < n; i++) {
+    const lnom = dv.getUint16(q + 28, true), lext = dv.getUint16(q + 30, true), lcom = dv.getUint16(q + 32, true);
+    entrees[new TextDecoder().decode(u8.subarray(q + 46, q + 46 + lnom))] = { methode: dv.getUint16(q + 10, true), taille: dv.getUint32(q + 20, true), off: dv.getUint32(q + 42, true) };
+    q += 46 + lnom + lext + lcom;
+  }
+  const lire = async (nom) => {
+    const f = entrees[nom]; if (!f) return null;
+    const debut = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+    const data = u8.subarray(debut, debut + f.taille);
+    if (f.methode === 0) return new TextDecoder().decode(data);
+    if (typeof DecompressionStream === 'undefined') throw new Error('Ce navigateur est trop ancien pour lire les fichiers Excel : enregistrez le fichier en CSV.');
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  };
+  const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
+  const tous = (doc, tag) => [...doc.getElementsByTagNameNS('*', tag)];
+  // Première feuille du classeur
+  let chemin = null;
+  const wb = await lire('xl/workbook.xml'), rels = await lire('xl/_rels/workbook.xml.rels');
+  if (wb && rels) {
+    const feuille = tous(xml(wb), 'sheet')[0];
+    const rid = feuille && [...feuille.attributes].find((a) => a.localName === 'id')?.value;
+    const rel = tous(xml(rels), 'Relationship').find((r) => r.getAttribute('Id') === rid);
+    if (rel) chemin = rel.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/');
+  }
+  if (!chemin || !entrees[chemin]) chemin = Object.keys(entrees).filter((k) => /^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort()[0];
+  if (!chemin) throw new Error('Aucune feuille trouvée dans le fichier.');
+  const ss = await lire('xl/sharedStrings.xml');
+  const partages = ss ? tous(xml(ss), 'si').map((si) => tous(si, 't').map((t) => t.textContent).join('')) : [];
+  const lignes = [];
+  for (const row of tous(xml(await lire(chemin)), 'row')) {
+    const r = Number(row.getAttribute('r')) - 1; const ligne = [];
+    let col = 0;
+    for (const c of tous(row, 'c')) {
+      const ref = c.getAttribute('r');
+      if (ref) { col = 0; for (const ch of ref.replace(/\d+/g, '')) col = col * 26 + ch.charCodeAt(0) - 64; col--; }
+      const t = c.getAttribute('t'); const v = tous(c, 'v')[0]?.textContent;
+      let val = '';
+      if (t === 's') val = partages[Number(v)] ?? '';
+      else if (t === 'inlineStr') val = tous(c, 't').map((x) => x.textContent).join('');
+      else if (t === 'str' || t === 'e') val = v ?? '';
+      else if (t === 'b') val = v === '1' ? 'VRAI' : 'FAUX';
+      else val = v === undefined ? '' : Number(v);
+      ligne[col] = val; col++;
+    }
+    lignes[r >= 0 ? r : lignes.length] = ligne;
+  }
+  return [...lignes].map((l) => [...(l || [])].map((x) => x ?? ''));
+}
+
+function lireCsv(texte) {
+  texte = texte.replace(/^﻿/, '');
+  const premiere = texte.split(/\r?\n/)[0] || '';
+  const sep = [';', '\t', ','].sort((a, b) => premiere.split(b).length - premiere.split(a).length)[0];
+  const lignes = []; let ligne = [], champ = '', guill = false;
+  for (let i = 0; i < texte.length; i++) {
+    const c = texte[i];
+    if (guill) { if (c === '"') { if (texte[i + 1] === '"') { champ += '"'; i++; } else guill = false; } else champ += c; }
+    else if (c === '"') guill = true;
+    else if (c === sep) { ligne.push(champ); champ = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && texte[i + 1] === '\n') i++; ligne.push(champ); lignes.push(ligne); ligne = []; champ = ''; }
+    else champ += c;
+  }
+  if (champ || ligne.length) { ligne.push(champ); lignes.push(ligne); }
+  return lignes;
+}
+
+async function lireFichierTableur(fichier) {
+  const buf = await fichier.arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  if (u8[0] === 0x50 && u8[1] === 0x4b) return lireXlsx(buf);
+  if (u8[0] === 0xd0 && u8[1] === 0xcf) throw new Error('Ancien format Excel (.xls) : ouvrez-le dans Excel et enregistrez-le en .xlsx.');
+  let texte = new TextDecoder('utf-8').decode(buf);
+  if (texte.includes('�')) texte = new TextDecoder('windows-1252').decode(buf); // CSV enregistré par Excel en français
+  return lireCsv(texte);
+}
+
+// --- Interprétation des valeurs
+function lireDateImport(v) {
+  if (typeof v === 'number' && v > 20000 && v < 80000) return isoJour(new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000 + 12 * 3600000));
+  const t = String(v || '').trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`;
+  m = t.match(/(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/);
+  if (!m) return null;
+  const j = Number(m[1]), mo = Number(m[2]);
+  if (j < 1 || j > 31 || mo < 1 || mo > 12) return null;
+  let a = m[3] ? Number(m[3]) : null;
+  if (a !== null && a < 100) a += 2000;
+  if (a === null) { // sans année : la prochaine occurrence de cette date
+    a = new Date().getFullYear();
+    if (`${a}-${pad(mo)}-${pad(j)}` < plusJours(aujourdHui(), -1)) a++;
+  }
+  const iso = `${a}-${pad(mo)}-${pad(j)}`;
+  return isoJour(new Date(iso + 'T12:00')) === iso ? iso : null;
+}
+function lireHeureImport(v) {
+  if (typeof v === 'number' && v >= 0 && v < 1) { const mn = Math.round(v * 1440); return `${pad(Math.floor(mn / 60))}:${pad(mn % 60)}`; }
+  const m = String(v || '').trim().match(/^(\d{1,2})\s*(?:[:hH]\s*(\d{2})?)?$/);
+  if (!m || Number(m[1]) > 23) return '';
+  return `${pad(Number(m[1]))}:${m[2] || '00'}`;
+}
+const lireNombreImport = (v) => typeof v === 'number' ? v : Number(String(v || '').replace(/\s/g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+const nomArticleNormal = (s) => sansAccent(s).replace(/[^a-z0-9/]+/g, ' ').trim().split(' ').map((m) => (m.length > 3 ? m.replace(/[sx]$/, '') : m)).join(' ');
+function trouverArticleImport(nom) {
+  const n = nomArticleNormal(nom); if (!n) return null;
+  const actifs = articlesActifs();
+  const exact = actifs.find((a) => nomArticleNormal(a.nom) === n); if (exact) return exact;
+  const contient = actifs.filter((a) => nomArticleNormal(a.nom).includes(n) || n.includes(nomArticleNormal(a.nom)));
+  return contient.length === 1 ? contient[0] : null;
+}
+
+// --- Du tableau de cellules aux commandes
+function analyserTableur(lignes) {
+  lignes = lignes.filter((l) => l && l.some((x) => String(x).trim() !== ''));
+  if (lignes.length < 2) throw new Error('Le fichier est vide ou ne contient que des titres.');
+  const titres = lignes[0].map((x) => nomArticleNormal(x));
+  const col = (...mots) => titres.findIndex((t) => mots.some((m) => t.startsWith(m)));
+  const cDate = col('date', 'jour'), cArt = col('article', 'produit', 'designation', 'libelle'), cQte = col('quantite', 'qte', 'qt', 'nombre', 'nb');
+  const brutes = []; const erreurs = [];
+  if (cDate >= 0 && cArt >= 0 && cQte >= 0) { // présentation « liste »
+    const cHeure = col('heure'), cNote = col('precision', 'remarque', 'note', 'commentaire'), cPrix = col('prix');
+    let dateCourante = null, heureCourante = '';
+    lignes.slice(1).forEach((l, i) => {
+      const n = i + 2;
+      if (String(l[cDate] ?? '').trim() !== '') { dateCourante = lireDateImport(l[cDate]); heureCourante = cHeure >= 0 ? lireHeureImport(l[cHeure]) : ''; }
+      else if (cHeure >= 0 && String(l[cHeure] ?? '').trim() !== '') heureCourante = lireHeureImport(l[cHeure]);
+      const nom = String(l[cArt] ?? '').trim(); const qte = lireNombreImport(l[cQte]);
+      if (!nom && !String(l[cQte] ?? '').trim()) return;
+      if (!dateCourante) return erreurs.push(`Ligne ${n} : date illisible (« ${l[cDate]} »)`);
+      if (!nom) return erreurs.push(`Ligne ${n} : article manquant`);
+      if (!(qte > 0)) return erreurs.push(`Ligne ${n} : quantité illisible pour « ${nom} »`);
+      brutes.push({ date: dateCourante, heure: heureCourante, nom, qte, note: cNote >= 0 ? String(l[cNote] ?? '').trim() : '', prix: cPrix >= 0 ? lireNombreImport(l[cPrix]) || 0 : 0 });
+    });
+  } else { // présentation « tableau » : articles en lignes, dates en colonnes
+    const dates = lignes[0].map((x, i) => (i === 0 ? null : lireDateImport(x)));
+    if (!dates.some(Boolean)) throw new Error('Présentation non reconnue : il faut des colonnes « Date », « Article » et « Quantité », ou bien des dates en titre de colonnes (voir les modèles).');
+    lignes.slice(1).forEach((l, i) => {
+      const nom = String(l[0] ?? '').trim(); if (!nom) return;
+      dates.forEach((d, c) => {
+        if (!d || String(l[c] ?? '').trim() === '') return;
+        const qte = lireNombreImport(l[c]);
+        if (!(qte > 0)) { if (String(l[c]).trim() !== '0') erreurs.push(`« ${nom} » le ${jourCourt(d)} : quantité illisible (« ${l[c]} »)`); return; }
+        brutes.push({ date: d, heure: '', nom, qte, note: '', prix: 0 });
+      });
+    });
+  }
+  if (!brutes.length && !erreurs.length) throw new Error('Aucune quantité trouvée dans le fichier.');
+  const groupes = new Map();
+  for (const b of brutes) {
+    const cle = b.date + ' ' + b.heure;
+    if (!groupes.has(cle)) groupes.set(cle, { date: b.date, heure: b.heure, lignes: [] });
+    const a = trouverArticleImport(b.nom);
+    groupes.get(cle).lignes.push({ brut: b.nom, articleId: a ? a.id : '', qte: b.qte, note: b.note, prix: b.prix || (a ? a.prix : 0) });
+  }
+  return { commandes: [...groupes.values()].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)), erreurs };
+}
+
+// --- Écran d'import
+let importEtat = null, importVendeur = '', importMode = 'retrait';
+function rendreImport() {
+  if (!importVendeur) importVendeur = vendeurPrevu() || Stock.lire('boulangerie-vendeur') || '';
+  $('#im-vendeurs').innerHTML = VENDEURS.map((x) => `<button type="button" class="puce ${x === importVendeur ? 'actif' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+  $$('#im-mode [data-mode]').forEach((b) => b.classList.toggle('actif', b.dataset.mode === importMode));
+  $('#im-zone-adresse').classList.toggle('cache', importMode !== 'livraison');
+  rendreApercuImport();
+}
+$('#im-vendeurs').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; importVendeur = importVendeur === b.dataset.v ? '' : b.dataset.v; $('#im-vendeurs').classList.remove('manque'); rendreImport(); });
+$('#im-mode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]'); if (!b) return; importMode = b.dataset.mode;
+  const cl = trouverClient({ nom: $('#im-nom').value, tel: $('#im-tel').value });
+  if (importMode === 'livraison' && !$('#im-adresse').value && cl?.adresse) $('#im-adresse').value = cl.adresse;
+  rendreImport();
+});
+function majClientImport() {
+  $$('#im-nom, #im-tel').forEach((el) => el.classList.remove('manque'));
+  const cl = trouverClient({ nom: $('#im-nom').value, tel: $('#im-tel').value });
+  const box = $('#im-client-connu');
+  if (cl && (cl.nom || cl.tel)) {
+    box.innerHTML = `Client connu : <b>${esc(nomClient(cl))}</b>${cl.tel ? ' · ' + esc(cl.tel) : ''} <button class="btn petit" id="im-reprendre">Utiliser</button>${cl.note ? `<div>⚠️ ${esc(cl.note)}</div>` : ''}`;
+    box.classList.remove('cache');
+    $('#im-reprendre').onclick = () => { $('#im-nom').value = cl.nom || ''; $('#im-tel').value = cl.tel || ''; if (cl.adresse && !$('#im-adresse').value) $('#im-adresse').value = cl.adresse; majClientImport(); };
+  } else box.classList.add('cache');
+  rendreApercuImport();
+}
+$('#im-nom').addEventListener('input', majClientImport);
+$('#im-tel').addEventListener('input', majClientImport);
+
+async function chargerFichierImport(fichier) {
+  if (!fichier) return;
+  try {
+    const lignes = await lireFichierTableur(fichier);
+    importEtat = { fichier: fichier.name, ...analyserTableur(lignes) };
+  } catch (err) {
+    importEtat = null;
+    $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message)}</div>`;
+    return;
+  }
+  rendreApercuImport();
+  if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#im-fichier').addEventListener('change', (e) => { chargerFichierImport(e.target.files[0]); e.target.value = ''; });
+const zoneImport = $('#im-zone');
+['dragenter', 'dragover'].forEach((t) => zoneImport.addEventListener(t, (e) => { e.preventDefault(); zoneImport.classList.add('survol'); }));
+['dragleave', 'drop'].forEach((t) => zoneImport.addEventListener(t, (e) => { e.preventDefault(); zoneImport.classList.remove('survol'); }));
+zoneImport.addEventListener('drop', (e) => chargerFichierImport(e.dataTransfer.files[0]));
+
+const optionsArticles = (choisi) => '<option value="">— Choisir l\'article —</option><option value="-">✕ Ne pas importer cette ligne</option>'
+  + articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom)).map((a) => `<option value="${esc(a.id)}" ${a.id === choisi ? 'selected' : ''}>${esc(a.nom)}${a.prix ? ' – ' + euros(a.prix) : ''}</option>`).join('');
+
+function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-'); }
+function problemesImport() {
+  if (!importEtat) return 0;
+  return importEtat.commandes.reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
+}
+
+function rendreApercuImport() {
+  const z = $('#im-apercu');
+  if (!importEtat) { if (!z.querySelector('.im-erreur')) z.innerHTML = '<div class="vide">L\'aperçu des commandes apparaîtra ici après le choix du fichier.</div>'; return; }
+  const { commandes, erreurs } = importEtat;
+  const parId = new Map(Donnees.articles.map((a) => [a.id, a]));
+  const nomC = sansAccent($('#im-nom').value.trim()), telC = telPropre($('#im-tel').value);
+  const memePersonne = (x) => (telC.length >= 10 && telPropre(x.tel) === telC) || (!!nomC && sansAccent((x.nom || '').trim()) === nomC);
+  const t = aujourdHui();
+  let total = 0, nbArt = 0;
+  const html = commandes.map((c, ic) => {
+    const valides = lignesValides(c);
+    const st = valides.reduce((s, l) => s + l.prix * l.qte, 0); total += st; nbArt += valides.reduce((s, l) => s + l.qte, 0);
+    const doublon = Donnees.commandes.some((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonne(x.client));
+    return `<div class="im-cmd" data-ic="${ic}">
+      <h4><span>${esc(jourLong(c.date))}${c.heure ? ' · ' + esc(c.heure.replace(':', 'h')) : ''}</span><span>${euros(st)}</span></h4>
+      ${c.date < t ? '<div class="im-alerte">⚠️ Date déjà passée</div>' : ''}
+      ${doublon ? '<div class="im-alerte">⚠️ Ce client a déjà une commande ce jour-là</div>' : ''}
+      <table>${c.lignes.map((l, il) => {
+        const a = parId.get(l.articleId);
+        const pb = !l.articleId || (l.articleId !== '-' && !(l.prix > 0));
+        return `<tr class="${pb ? 'pb' : ''}" data-il="${il}">
+          <td class="q">${l.qte} ×</td>
+          <td>${a && nomArticleNormal(a.nom) === nomArticleNormal(l.brut) ? `<b>${esc(a.nom)}</b>` : `<div style="font-size:12px;color:var(--doux)">Fichier : « ${esc(l.brut)} »</div><select data-choix>${optionsArticles(l.articleId)}</select>`}
+            ${l.note ? `<div style="font-size:12px">📝 ${esc(l.note)}</div>` : ''}</td>
+          <td class="m">${l.articleId === '-' ? '<i>ignorée</i>' : a && !a.prix ? `<input data-prix type="number" inputmode="decimal" min="0" step="0.01" style="width:76px" placeholder="Prix" value="${l.prix || ''}"> €` : euros((l.prix || 0) * l.qte)}</td>
+        </tr>`;
+      }).join('')}</table></div>`;
+  }).join('');
+  const pb = problemesImport();
+  z.innerHTML = `<h2 style="margin-top:0;font-size:19px">Aperçu : ${esc(importEtat.fichier)}</h2>
+    ${erreurs.length ? `<div class="im-erreur"><b>${erreurs.length} ligne(s) ignorée(s) :</b><br>${erreurs.slice(0, 12).map(esc).join('<br>')}${erreurs.length > 12 ? '<br>…' : ''}</div>` : ''}
+    ${pb ? `<div class="im-alerte">${pb} ligne(s) en rouge à compléter : choisissez l'article (ou « Ne pas importer ») et indiquez le prix s'il est demandé.</div>` : ''}
+    ${html}
+    <div class="im-bas">
+      <div style="flex:1"><b>${commandes.length} commande${commandes.length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
+      <button class="btn" id="im-annuler">Annuler</button>
+      <button class="btn prim" id="im-valider" ${pb ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
+    </div>`;
+}
+
+$('#im-apercu').addEventListener('change', (e) => {
+  const tr = e.target.closest('tr[data-il]'); const cmd = e.target.closest('[data-ic]'); if (!tr || !cmd) return;
+  const l = importEtat.commandes[Number(cmd.dataset.ic)].lignes[Number(tr.dataset.il)];
+  if (e.target.matches('[data-choix]')) {
+    l.articleId = e.target.value;
+    const a = Donnees.articles.find((x) => x.id === l.articleId);
+    if (a) {
+      l.prix = l.prix || a.prix;
+      // Le même nom ailleurs dans le fichier : même article
+      importEtat.commandes.forEach((c) => c.lignes.forEach((x) => { if (!x.articleId && nomArticleNormal(x.brut) === nomArticleNormal(l.brut)) { x.articleId = a.id; x.prix = x.prix || a.prix; } }));
+    }
+  }
+  if (e.target.matches('[data-prix]')) l.prix = arrondi(e.target.value);
+  rendreApercuImport();
+});
+$('#im-apercu').addEventListener('click', async (e) => {
+  if (e.target.id === 'im-annuler') { importEtat = null; rendreApercuImport(); return; }
+  if (e.target.id !== 'im-valider') return;
+  const nom = $('#im-nom').value.trim(), tel = $('#im-tel').value.trim();
+  const manque = (el, msg) => { el.classList.add('manque'); el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus(); toast(msg); };
+  if (!nom) return manque($('#im-nom'), 'Indiquez le nom du client');
+  if (telPropre(tel).length < 10) return manque($('#im-tel'), telPropre(tel).length ? 'Numéro de téléphone incomplet (10 chiffres)' : 'Indiquez le téléphone du client');
+  if (!importVendeur) return manque($('#im-vendeurs'), 'Touchez vos initiales (Prise par)');
+  if (importMode === 'livraison' && !$('#im-adresse').value.trim()) return manque($('#im-adresse'), "Indiquez l'adresse de livraison");
+  const aCreer = importEtat.commandes.filter((c) => lignesValides(c).length);
+  if (!aCreer.length) return toast('Aucune ligne à importer');
+  const bouton = e.target; bouton.disabled = true;
+  const adresse = importMode === 'livraison' ? $('#im-adresse').value.trim() : '';
+  const heureDefaut = $('#im-heure').value;
+  let idClient = null;
+  try { idClient = await lierClient(importMode === 'livraison' ? { nom, tel, adresse } : { nom, tel }); } catch (err) { /* la commande passe avant la fiche */ }
+  Stock.ecrire('boulangerie-vendeur', importVendeur);
+  const parId = new Map(Donnees.articles.map((a) => [a.id, a]));
+  let faites = 0;
+  try {
+    for (const c of aCreer) {
+      bouton.textContent = `Import… ${faites + 1} / ${aCreer.length}`;
+      const maintenant = new Date().toISOString();
+      await Donnees.ajouterCommande({
+        id: nouvelId(), creeLe: maintenant, modifieLe: maintenant,
+        client: { id: idClient || undefined, nom, tel }, retrait: { date: c.date, heure: c.heure || heureDefaut },
+        mode: importMode, livraison: { adresse },
+        lignes: lignesValides(c).map((l) => { const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note }; }),
+        note: `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
+      });
+      faites++;
+    }
+  } catch (err) {
+    toast(`⚠️ Arrêt après ${faites} commande(s) : ${err.message}`);
+    importEtat.commandes = importEtat.commandes.filter((c) => !aCreer.slice(0, faites).includes(c));
+    rendreApercuImport(); surChangementDistant(); return;
+  }
+  toast(`✅ ${faites} commande${faites > 1 ? 's importées' : ' importée'} pour ${nom}`);
+  importEtat = null; $('#im-nom').value = ''; $('#im-tel').value = ''; $('#im-adresse').value = ''; majClientImport();
+  majRappels();
+  $('#recherche-cmd').value = nom; filtrePeriode = 'avenir'; filtreStatut = 'toutes';
+  afficherVue('commandes');
+});
+
+// --- Modèles à télécharger (CSV, s'ouvrent directement dans Excel)
+function modeleImport(type) {
+  const fav = articlesFavoris().filter((a) => a.prix > 0).slice(0, 5).map((a) => a.nom);
+  const jours = [1, 2, 3, 4, 5].map((n) => plusJours(aujourdHui(), n));
+  const fr = (iso) => iso.split('-').reverse().join('/');
+  const lignes = type === 'liste'
+    ? [['Date', 'Heure', 'Article', 'Quantité', 'Précision'], ...jours.slice(0, 3).flatMap((d, i) => fav.slice(0, 3).map((a, j) => [fr(d), i === 0 ? '08:00' : '', a, String((j + 1) * 5), j === 0 && i === 0 ? 'bien cuites' : '']))]
+    : [['Article', ...jours.map(fr)], ...fav.map((a, i) => [a, ...jours.map((d, j) => String(((i + j) % 3) * 5 || ''))])];
+  const cell = (x) => /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x;
+  telecharger(`modele-import-${type}.csv`, '﻿' + lignes.map((l) => l.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+$('#im-modele-liste').addEventListener('click', () => modeleImport('liste'));
+$('#im-modele-tableau').addEventListener('click', () => modeleImport('tableau'));
 
 /* =========================================================
    Production (récap des quantités à préparer)
