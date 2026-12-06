@@ -131,6 +131,9 @@ textarea{resize:vertical}
 .fa-liste button:hover,.fa-liste button.actif{background:#fbf4ea}
 .fa-liste small{color:var(--doux);font-size:12px}
 .fa-bas{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.fa-bas .btn{flex:1 1 auto}
+.qte-imp{border:1.5px solid var(--bord);background:#fff;border-radius:8px;padding:6px 6px;font:inherit;font-weight:700;cursor:pointer;min-width:44px;min-height:38px;color:inherit}
+.im-cmd td.q{width:58px}
+.im-ajout{margin-top:8px}
 .im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
@@ -2067,20 +2070,20 @@ zoneImport.addEventListener('drop', (e) => chargerFichierImport(e.dataTransfer.f
 const optionsArticles = (choisi) => '<option value="">— Choisir l\'article —</option><option value="-">✕ Ne pas importer cette ligne</option>'
   + articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom)).map((a) => `<option value="${esc(a.id)}" ${a.id === choisi ? 'selected' : ''}>${esc(a.nom)}${a.prix ? ' – ' + euros(a.prix) : ''}</option>`).join('');
 
-function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-'); }
+function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-' && l.qte > 0); }
 const majusculeLibre = (t) => String(t || '').trim().toUpperCase();
-function choisirArticleImport(brut, actuel) {
+function choisirArticleImport(brut, actuel, ajout = false) {
   return new Promise((ok) => {
     const f = $('#fenetre');
     const tous = articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom));
     f.innerHTML = `<div class="fenetre fen-art">
-      <h2 style="font-size:19px;margin:0 0 4px">🔍 Choisir l'article</h2>
+      <h2 style="font-size:19px;margin:0 0 4px">${ajout ? '＋ Ajouter un article' : '🔍 Choisir l\'article'}</h2>
       ${brut ? `<div style="color:var(--doux);font-size:14px;margin-bottom:8px">Dans le fichier : « ${esc(brut)} »</div>` : ''}
       <input id="fa-q" type="search" autocomplete="off" placeholder="Tapez une partie du nom…" value="${esc(brut || '')}">
       <div id="fa-info" style="font-size:13px;color:var(--doux);margin:6px 2px"></div>
       <div class="fa-liste" id="fa-liste"></div>
       <div class="fa-bas">
-        <button class="btn" data-r="-">✕ Ne pas importer</button>
+        ${ajout ? '' : '<button class="btn" data-r="-">✕ Ne pas importer</button>'}
         <button class="btn" data-r="+" id="fa-libre"></button>
         <button class="btn" data-r="0">Annuler</button>
       </div></div>`;
@@ -2149,13 +2152,14 @@ function rendreApercuImport() {
         const a = parId.get(l.articleId);
         const pb = !l.articleId || (l.articleId !== '-' && !(l.prix > 0));
         return `<tr class="${pb ? 'pb' : ''}" data-il="${il}">
-          <td class="q">${l.qte} ×</td>
+          <td class="q"><button type="button" class="qte-imp" data-qte title="Modifier la quantité">${l.qte} ×</button></td>
           <td>${a && nomArticleNormal(a.nom) === nomArticleNormal(l.brut) ? `<button type="button" class="choix-art ok" data-choisir title="Changer d'article">${esc(a.nom)}</button>`
-            : `<div style="font-size:12px;color:var(--doux)">Fichier : « ${esc(l.brut)} »</div><button type="button" class="choix-art ${l.articleId ? '' : 'vide'}" data-choisir>${a ? esc(a.nom) : l.articleId === '-' ? '✕ Ne pas importer' : l.articleId === '+' ? '➕ ' + esc(l.nomLibre) + ' <small>(hors catalogue)</small>' : '🔍 Choisir l\'article…'}</button>`}
+            : `<div style="font-size:12px;color:var(--doux)">${l.ajout ? 'Ajouté à la main' : `Fichier : « ${esc(l.brut)} »`}</div><button type="button" class="choix-art ${l.articleId ? '' : 'vide'}" data-choisir>${a ? esc(a.nom) : l.articleId === '-' ? '✕ Ne pas importer' : l.articleId === '+' ? '➕ ' + esc(l.nomLibre) + ' <small>(hors catalogue)</small>' : '🔍 Choisir l\'article…'}</button>`}
             ${l.note ? `<div style="font-size:12px">📝 ${esc(l.note)}</div>` : ''}</td>
           <td class="m">${l.articleId === '-' ? '<i>ignorée</i>' : !l.articleId ? '' : `<label class="pu"><input data-prix type="number" inputmode="decimal" min="0" step="0.01" placeholder="Prix" value="${l.prix || ''}" title="Prix unitaire"> €</label><div class="st">${l.prix > 0 ? '= ' + euros(l.prix * l.qte) : 'prix à saisir'}</div>`}</td>
         </tr>`;
-      }).join('')}</table></div>`;
+      }).join('')}</table>
+      <button type="button" class="btn petit im-ajout" data-ajout>＋ Ajouter un article</button></div>`;
   }).join('');
   const pb = problemesImport();
   z.innerHTML = `<h2 style="margin-top:0;font-size:19px">Aperçu : ${esc(importEtat.fichier)}</h2>${barre}
@@ -2200,6 +2204,21 @@ $('#im-apercu').addEventListener('change', (e) => {
 $('#im-apercu').addEventListener('click', async (e) => {
   if (e.target.id === 'im-annuler') { importEtat = null; importSource = null; rendreApercuImport(); return; }
   if (e.target.id === 'im-passes') { importPasses = !importPasses; rendreApercuImport(); return; }
+  if (e.target.closest('[data-ajout]')) {
+    const c = importEtat.commandes[Number(e.target.closest('[data-ic]').dataset.ic)];
+    const r = await choisirArticleImport('', null, true); if (!r || r.id === '-') return;
+    const a = Donnees.articles.find((x) => x.id === r.id);
+    const qte = await demanderNombre('Quantité – ' + (a ? a.nom : r.nom), 1, false); if (!qte || qte <= 0) return;
+    c.lignes.push({ brut: a ? a.nom : r.nom, articleId: r.id, nomLibre: r.nom, qte, note: '', prix: a ? a.prix : 0, ajout: true, ancienId: r.id });
+    rendreApercuImport(); return;
+  }
+  const bq = e.target.closest('[data-qte]');
+  if (bq) {
+    const c = importEtat.commandes[Number(bq.closest('[data-ic]').dataset.ic)], i = Number(bq.closest('tr[data-il]').dataset.il), l = c.lignes[i];
+    const q = await demanderNombre('Quantité – ' + (l.articleId === '+' ? l.nomLibre : l.brut) + ' (0 = retirer)', l.qte, false); if (q == null) return;
+    if (q <= 0) c.lignes.splice(i, 1); else l.qte = q;
+    rendreApercuImport(); return;
+  }
   const choix = e.target.closest('[data-choisir]');
   if (choix) {
     const l = importEtat.commandes[Number(choix.closest('[data-ic]').dataset.ic)].lignes[Number(choix.closest('tr[data-il]').dataset.il)];
