@@ -115,6 +115,7 @@ textarea{resize:vertical}
 .im-alerte{background:#fff4e0;color:#8a4a06;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .im-erreur{background:#fdecea;color:#8c1d17;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .im-source{display:grid;gap:8px;background:#f4efe6;border-radius:12px;padding:10px;margin-bottom:10px}.im-source select{min-height:42px;font-size:15px}
+.im-quand{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.im-quand label{display:flex;gap:6px;align-items:center;font-weight:700}.im-quand b{margin-left:auto}.im-quand.pb input[data-date]{border:2px solid #c0392b;background:#fdecea}
 .im-bas{position:sticky;bottom:0;background:var(--carte);padding:10px 0 0;border-top:1px solid var(--bord);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fen-code .points{display:flex;justify-content:center;gap:16px;margin:8px 0}
 .fen-code .points span{width:18px;height:18px;border-radius:50%;border:2px solid var(--brun)}
@@ -441,7 +442,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
     <div class="import-grille">
       <div class="carte" style="padding:14px">
         <h2 style="margin-top:0">📥 Importer des commandes</h2>
-        <p style="color:var(--doux);margin-top:0">Toutes les commandes d'un client en une fois, depuis un fichier Excel (.xlsx) ou CSV. Une commande est créée pour chaque date (et heure) du fichier.</p>
+        <p style="color:var(--doux);margin-top:0">Toutes les commandes d'un client en une fois depuis un fichier Excel ou CSV, ou une commande depuis une capture d'écran, une photo ou le texte d'un message.</p>
         <h3>1. Le client</h3>
         <div class="grille2">
           <label class="champ"><span>Nom <span class="oblig">*</span></span><input id="im-nom" autocomplete="off" placeholder="Nom du client"></label>
@@ -457,14 +458,20 @@ td.num,th.num{text-align:right;white-space:nowrap}
         <div class="champ" style="margin-top:8px"><span>Prise par <span class="oblig">*</span></span><div class="raccourcis vendeurs" id="im-vendeurs"></div></div>
         <h3>2. Le fichier</h3>
         <label class="zone-fichier" id="im-zone">
-          <input type="file" id="im-fichier" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
-          <b>📄 Choisir le fichier</b><span>ou le glisser ici (Excel .xlsx ou .csv)</span>
+          <input type="file" id="im-fichier" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*">
+          <b>📄 Fichier Excel, capture d'écran ou photo</b><span>Touchez pour choisir, ou glissez-le ici</span>
         </label>
+        <details class="aide-format" id="im-coller">
+          <summary>✍️ Coller ou taper le texte d'un message (SMS, mail…)</summary>
+          <textarea id="im-texte" rows="6" style="width:100%;margin-top:6px" placeholder="Ex. : Bonjour, je voudrais 3 baguettes et 6 croissants pour samedi 9h. Mme Martin 06 12 34 56 78"></textarea>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button class="btn prim petit" id="im-lire-texte">🔎 Lire le texte</button><span id="im-texte-info" style="font-size:13px;color:var(--doux)"></span></div>
+        </details>
         <details class="aide-format">
           <summary>Quelle présentation pour le fichier ?</summary>
           <p><b>Présentation « liste »</b> : une ligne par article, avec les colonnes <b>Date</b>, <b>Article</b>, <b>Quantité</b>, et si besoin <b>Heure</b>, <b>Précision</b>, <b>Prix</b>.</p>
           <p><b>Grille du mois</b> (un onglet par mois, ex. « DECEMBRE 2026 ») : les jours en lignes, les articles en titres de colonnes, et un bloc de colonnes par client avec son nom au-dessus. L'onglet du mois en cours est choisi tout seul ; les clients s'importent l'un après l'autre.</p>
           <p><b>Présentation « tableau »</b> : les articles en première colonne, une colonne par date, les quantités dans les cases (pratique pour une commande à la semaine).</p>
+          <p><b>Capture d'écran ou photo</b> (SMS, WhatsApp, mail, bon de commande imprimé) : le texte est lu automatiquement, puis les articles, quantités, date, heure et téléphone sont repérés. Vérifiez toujours l'aperçu ; le texte lu peut être corrigé puis relu. L'écriture à la main est mal lue.</p>
           <p>Les noms d'articles sont reconnus même sans accents ni majuscules ; ceux qui ne sont pas trouvés pourront être choisis à la main. Anciens fichiers .xls : les enregistrer en .xlsx depuis Excel.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn petit" id="im-modele-liste">⬇️ Modèle « liste »</button>
@@ -1680,6 +1687,199 @@ function analyserTableur(lignes, nomFeuille = '', nomFichier = '', anneeIndice =
   return { commandes: grouperImport(brutes), erreurs };
 }
 
+// --- Captures d'écran / photos : lecture du texte (OCR gratuit, dans l'appareil)
+const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+const TESSERACT_SRI = 'sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM';
+let ocrPret = null;
+function moteurOcr(progres) {
+  if (!ocrPret) ocrPret = (async () => {
+    if (!window.Tesseract) await new Promise((ok, ko) => {
+      const sc = document.createElement('script'); sc.src = TESSERACT_URL; sc.integrity = TESSERACT_SRI; sc.crossOrigin = 'anonymous';
+      sc.onload = ok; sc.onerror = () => ko(new Error('Lecture des images indisponible : vérifiez la connexion internet.'));
+      document.head.appendChild(sc);
+    });
+    return Tesseract.createWorker('fra', 1, { logger: (m) => ocrPret.progres && ocrPret.progres(m) });
+  })().catch((err) => { ocrPret = null; throw err; });
+  ocrPret.progres = progres;
+  return ocrPret;
+}
+// Image mise au propre : taille raisonnable, niveaux de gris, texte sombre sur fond clair
+async function preparerImageOcr(fichier, seuil = false) {
+  const img = await createImageBitmap(fichier);
+  let k = 1; if (img.width < 900) k = 2; else if (img.width > 2400) k = 2400 / img.width;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  let somme = 0;
+  for (let i = 0; i < px.length; i += 4) { const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; px[i] = px[i + 1] = px[i + 2] = y; somme += y; }
+  if (somme / (px.length / 4) < 110) for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = 255 - px[i]; // mode sombre
+  if (seuil) { // noir/blanc selon le voisinage : bulles colorées, mode sombre, photos mal éclairées
+    const W = c.width, H = c.height, I = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let ligne = 0; for (let x = 0; x < W; x++) { ligne += px[(y * W + x) * 4]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + ligne; } }
+    const r = Math.max(8, Math.round(Math.max(W, H) / 32));
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const x1 = Math.max(0, x - r), x2 = Math.min(W, x + r + 1), y1 = Math.max(0, y - r), y2 = Math.min(H, y + r + 1);
+      const somme2 = I[y2 * (W + 1) + x2] - I[y1 * (W + 1) + x2] - I[y2 * (W + 1) + x1] + I[y1 * (W + 1) + x1];
+      const k2 = (y * W + x) * 4, v = px[k2] * (x2 - x1) * (y2 - y1) < somme2 * 0.85 ? 0 : 255;
+      px[k2] = px[k2 + 1] = px[k2 + 2] = v;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+async function lireImageImport(fichier) {
+  const z = $('#im-apercu');
+  const info = (t) => { z.innerHTML = `<div class="vide">🔎 Lecture de l'image… ${t}</div>`; };
+  info('');
+  let passe = 0;
+  const worker = await moteurOcr((m) => info(m.status === 'recognizing text' ? Math.round((passe + m.progress) * 50) + ' %' : '<br><small>(la première fois, préparation pendant quelques secondes)</small>'));
+  // Deux lectures (image simple, puis noir et blanc) : on garde celle où l'on trouve le plus d'articles
+  const textes = [];
+  for (const seuil of [false, true]) {
+    await worker.setParameters({ tessedit_pageseg_mode: '3' });
+    const { data } = await worker.recognize(await preparerImageOcr(fichier, seuil));
+    textes.push(data.text || ''); passe++;
+  }
+  const score = (t) => { const r = analyserTexteCommande(t); return r.lignes.filter((l) => l.articleId).length * 1000 + r.lignes.length * 100 + Math.min(99, t.length / 20); };
+  return score(textes[1]) > score(textes[0]) ? textes[1] : textes[0];
+}
+
+const NOMBRES_IMPORT = { un: 1, une: 1, deux: 2, deu: 2, troi: 3, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, trente: 30, quarante: 40, cinquante: 50, douzaine: 12 };
+const MOTS_VIDES = new Set(['de', 'd', 'du', 'des', 'x', 'fois', 'foi', 'piece', 'pieces', 'pce', 'pcs', 'ex', 'unite', 'unites', 'le', 'la', 'les']);
+const RE_TEL = /(?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d{2}){4}/g;
+function quantiteTexte(t, i) {
+  const a = t[i]; if (!a) return null;
+  if (a === 'demi' && t[i + 1] === 'douzaine') return { v: 6, n: 2 };
+  if (/^\d{1,3}$/.test(a) && Number(a) > 0) return { v: Number(a), n: 1 };
+  const m = a.match(/^x(\d{1,3})$|^(\d{1,3})x$/); if (m) return { v: Number(m[1] || m[2]), n: 1 };
+  if (NOMBRES_IMPORT[a]) {
+    if (a === 'vingt' && NOMBRES_IMPORT[t[i + 1]] && NOMBRES_IMPORT[t[i + 1]] < 10) return { v: 20 + NOMBRES_IMPORT[t[i + 1]], n: 2 };
+    return { v: NOMBRES_IMPORT[a], n: 1 };
+  }
+  return null;
+}
+let indexArticlesTexte = null;
+function articleTexte(t, j) { // l'article qui commence au mot j : nom complet d'abord, sinon un morceau de nom qui ne désigne qu'un article
+  const actifs = articlesActifs();
+  if (!indexArticlesTexte || indexArticlesTexte.src !== actifs) indexArticlesTexte = { src: actifs, l: actifs.map((a) => ({ a, n: ' ' + nomArticleNormal(a.nom) + ' ' })) };
+  const idx = indexArticlesTexte.l;
+  for (let k = Math.min(6, t.length - j); k >= 1; k--) {
+    const ph = ' ' + t.slice(j, j + k).join(' ') + ' ';
+    const exact = idx.find((x) => x.n === ph); if (exact) return { a: exact.a, n: k };
+  }
+  for (let k = Math.min(3, t.length - j); k >= 1; k--) {
+    const ph = ' ' + t.slice(j, j + k).join(' ') + ' ';
+    if (ph.trim().length < 4 || MOTS_VIDES.has(ph.trim())) continue;
+    const dedans = idx.filter((x) => x.n.includes(ph));
+    if (dedans.length === 1) return { a: dedans[0].a, n: k };
+  }
+  return null;
+}
+function analyserTexteCommande(texte) {
+  const brut = String(texte || '');
+  const low = sansAccent(brut).replace(/['’]/g, ' ');
+  const res = { date: '', heure: '', tel: '', nom: '', lignes: [] };
+  // Téléphone et nom
+  const tel = (brut.match(RE_TEL) || [])[0];
+  if (tel) res.tel = telPropre(tel).replace(/^33/, '0').replace(/(\d{2})(?=\d)/g, '$1 ');
+  const nm = brut.match(/(?:[Jj]e suis|[Cc]['’]est|[Dd]e la part de|[Nn]om\s*:|[Cc]lient\s*:|\b(?:Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.))\s*((?:Mme|M\.|Mr)?\s*[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+(?:[ \t]+[A-ZÉÈÀÂÎÔ][\wéèêëàâîïôöûüç'’-]+)?)/);
+  if (nm) {
+    const civ = brut.slice(nm.index).match(/^(Mme|Mlle|Madame|Mademoiselle|Monsieur|Mr|M\.)/);
+    res.nom = ((civ ? civ[1] + ' ' : '') + nm[1]).replace(/\s+/g, ' ').trim().split(' ').filter((m, i) => !i || !/^(merci|bonjour|bonsoir|bonne|cordialement|tel|tél|portable)$/i.test(m)).join(' ');
+  }
+  if (!res.nom && tel) {
+    const av = brut.slice(0, brut.indexOf(tel)).match(/([A-ZÉÈ][a-zéèêëàâîïôöûüç'’-]+(?:[ \t]+[A-ZÉÈ][a-zéèêëàâîïôöûüç'’-]+)?)[ \t]*[:,-]?[ \t]*$/);
+    if (av && !/^(Tél|Tel|Portable|Numéro|Merci|Bonjour)$/i.test(av[1])) res.nom = av[1];
+  }
+  res.nom = res.nom.split(' ').filter((m, i) => !i || !/^(merci|bonjour|bonsoir|bonne|cordialement|tel|tél|portable|numéro)$/i.test(m)).join(' ');
+  // Date
+  const t0 = aujourdHui(), candidats = [];
+  const sansTel = low.replace(RE_TEL, ' ');
+  for (const m of sansTel.matchAll(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?\b/g)) { const d = lireDateImport(m[0]); if (d) candidats.push([1, d]); }
+  for (const m of sansTel.matchAll(/\b(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b(?:\s+(\d{4}))?/g)) {
+    const mo = MOIS_IMPORT.indexOf(m[2]) + 1; const d = lireDateImport(`${m[1]}/${mo}${m[3] ? '/' + m[3] : ''}`); if (d) candidats.push([1, d]);
+  }
+  for (const m of sansTel.matchAll(/\b(?:le|pour le|du)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+)?(\d{1,2})(?:er)?\b(?!\s*(?:h\b|h\d|:\d|\/|\.\d|heure|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|personne|pers|baguette|croissant|pain))/g)) {
+    const j = Number(m[1]); if (j < 1 || j > 31) continue;
+    let d = t0.slice(0, 8) + pad(j);
+    if (d < t0) { const x = new Date(t0 + 'T12:00'); x.setDate(1); x.setMonth(x.getMonth() + 1); d = isoJour(x).slice(0, 8) + pad(j); }
+    if (isoJour(new Date(d + 'T12:00')) === d) candidats.push([2, d]);
+  }
+  if (/\bapres\s*-?\s*demain\b/.test(low)) candidats.push([3, plusJours(t0, 2)]);
+  else if (/\bdemain\b/.test(low)) candidats.push([3, plusJours(t0, 1)]);
+  const jr = low.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/);
+  if (jr) { const cible = JOURS_IMPORT.indexOf(jr[1]); let d = plusJours(t0, 1); while (new Date(d + 'T12:00').getDay() !== cible) d = plusJours(d, 1); candidats.push([4, d]); }
+  if (/\b(aujourd\s?hui|ce matin|ce midi|ce soir|cet apres\s*-?\s*midi)\b/.test(low)) candidats.push([5, t0]);
+  candidats.sort((a, b) => a[0] - b[0] || (a[1] >= t0 ? 0 : 1) - (b[1] >= t0 ? 0 : 1));
+  if (candidats.length) res.date = candidats[0][1];
+  // Heure : « 9h », « 9h30 », « à 9:30 », « midi »
+  const hh = sansTel.match(/\b(\d{1,2})\s*h\s*(\d{2})?\b/) || sansTel.match(/\b(?:a|vers|pour|avant)\s+(\d{1,2}):(\d{2})\b/);
+  if (hh && Number(hh[1]) >= 5 && Number(hh[1]) <= 21) res.heure = `${pad(Number(hh[1]))}:${hh[2] || '00'}`;
+  else if (/(?<!apres[\s-]?)\bmidi\b/.test(low)) res.heure = '12:00';
+  // Articles : une phrase par ligne / virgule / « et »
+  const segments = brut.replace(/[|[\]{}]/g, ' ').replace(/\n\s*(\d{1,3})[ \t]*(?=\n|$)/g, ' $1').split(/\n|[,;+•·]|\.\s|\s-\s|\bet\b/i);
+  for (const seg of segments) {
+    const propre = sansAccent(seg).replace(/['’]/g, ' ').replace(RE_TEL, ' ')
+      .replace(/\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b/g, ' ')          // dates
+      .replace(/\b\d{1,2}\s*h\s*\d{0,2}\b|\b\d{1,2}:\d{2}\b/g, ' ')       // heures
+      .replace(/\d+[.,]\d{1,2}\s*(?:€|eur\w*)?|\d+\s*(?:€|eur\w*)/g, ' ') // prix
+      .replace(/\b(?:le|du|pour le)\s+\d{1,2}(?:er)?\b/g, ' ')            // « le 24 »
+      .replace(/\b\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/g, ' ')
+      .replace(/\b(\d{1,3})\s*x\b/g, '$1 x').replace(/\bx\s*(\d{1,3})\b/g, 'x $1');
+    const t = nomArticleNormal(propre).split(' ').filter(Boolean);
+    const trouvees = [];
+    for (let i = 0; i < t.length;) {
+      const q = quantiteTexte(t, i);
+      if (!q) { i++; continue; }
+      let j = i + q.n;
+      if (t[j] === 'douzaine' && q.v < 13) { q.v *= 12; j++; }
+      while (j < t.length && MOTS_VIDES.has(t[j])) j++;
+      const art = articleTexte(t, j);
+      if (art) { trouvees.push({ a: art.a, qte: q.v, brut: t.slice(j, j + art.n).join(' ') }); i = j + art.n; continue; }
+      // Article inconnu dans une courte ligne de liste : à choisir à la main
+      const mots = []; let k = j;
+      while (k < t.length && !quantiteTexte(t, k) && mots.length < 4) mots.push(t[k++]);
+      if (t.length <= 7 && mots.length && mots[0].length >= 3 && !/^(heure|minute|jour|semaine|personne|pers|an|mois|euro|min|fois)$/.test(mots[0])) trouvees.push({ a: null, qte: q.v, brut: mots.join(' ') });
+      i = Math.max(k, i + 1);
+    }
+    if (!trouvees.length) { // « Baguette x 3 », « Croissants : 4 »
+      for (let i = 0; i < t.length; i++) {
+        const art = articleTexte(t, i); if (!art) continue;
+        let j = i + art.n; while (j < t.length && MOTS_VIDES.has(t[j])) j++;
+        const q = quantiteTexte(t, j);
+        if (q) { trouvees.push({ a: art.a, qte: q.v, brut: t.slice(i, i + art.n).join(' ') }); i = j + q.n - 1; }
+      }
+    }
+    if (!trouvees.length && t.length >= 2 && t.length <= 6 && quantiteTexte(t, t.length - 1) && t[0].length >= 3 && !/^(article|total|tel|telephone|numero|retrait|livraison|date|heure|commande|client)$/.test(t[0])) // « Gâteau licorne 1 »
+      trouvees.push({ a: null, qte: quantiteTexte(t, t.length - 1).v, brut: t.slice(0, -1).filter((m) => !MOTS_VIDES.has(m)).join(' ') });
+    const note = (sansAccent(seg).match(/\b(?:(?:bien|tres|pas trop|peu|moyennement)\s+cuite?s?|tranchee?s?|coupee?s?(?:\s+en\s+\w+)?|moulee?s?|sans\s+\w+|avec\s+\w+)\b/) || [])[0] || '';
+    trouvees.forEach((x, n) => res.lignes.push({ brut: x.a ? x.a.nom : x.brut, articleId: x.a ? x.a.id : '', qte: x.qte, note: n === trouvees.length - 1 ? note : '', prix: x.a ? x.a.prix : 0 }));
+  }
+  return res;
+}
+function importerTexte(texte, source) {
+  const r = analyserTexteCommande(texte);
+  importSource = null; importPasses = false;
+  importEtat = { fichier: source, texte: true, commandes: [{ date: r.date, heure: r.heure, lignes: r.lignes }], erreurs: [] };
+  if (!$('#im-tel').value.trim() && r.tel) $('#im-tel').value = r.tel;
+  if (!$('#im-nom').value.trim()) { const cl = r.tel ? trouverClient({ tel: r.tel }) : null; $('#im-nom').value = cl?.nom || r.nom || ''; }
+  $('#im-texte-info').textContent = r.lignes.length ? `${r.lignes.length} article(s) repéré(s) — corrigez le texte puis relisez si besoin` : 'Aucun article repéré : corrigez le texte (ex. « 3 baguettes ») puis relisez';
+  majClientImport();
+  if (matchMedia('(max-width:980px)').matches) $('#im-apercu').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#im-lire-texte').addEventListener('click', () => {
+  const t = $('#im-texte').value.trim(); if (!t) { toast('Collez ou tapez d\'abord le texte du message'); $('#im-texte').focus(); return; }
+  importerTexte(t, 'texte du message');
+});
+// Coller une capture (Ctrl+V / appui long « Coller ») ou un texte n'importe où dans la vue Import
+document.addEventListener('paste', (e) => {
+  if (vueActive !== 'import') return;
+  const img = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (img) { e.preventDefault(); chargerFichierImport(img); return; }
+  const txt = e.clipboardData?.getData('text') || '';
+  if (txt && !e.target.closest('input, textarea')) { e.preventDefault(); $('#im-coller').open = true; $('#im-texte').value = txt; importerTexte(txt, 'texte collé'); }
+});
+
 // --- Écran d'import
 let importEtat = null, importSource = null, importPasses = false, importVendeur = '', importMode = 'retrait';
 function rendreImport() {
@@ -1712,6 +1912,17 @@ $('#im-tel').addEventListener('input', majClientImport);
 
 async function chargerFichierImport(fichier) {
   if (!fichier) return;
+  if (/^image\//.test(fichier.type) || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(fichier.name || '')) {
+    try {
+      const texte = await lireImageImport(fichier);
+      $('#im-coller').open = true; $('#im-texte').value = texte.trim();
+      importerTexte(texte, fichier.name || 'capture');
+    } catch (err) {
+      importEtat = null; importSource = null;
+      $('#im-apercu').innerHTML = `<div class="im-erreur">⚠️ ${esc(err.message || 'Image illisible')}</div>`;
+    }
+    return;
+  }
   let feuilles;
   try { feuilles = await lireFichierTableur(fichier); } catch (err) {
     importEtat = null; importSource = null;
@@ -1771,10 +1982,10 @@ const optionsArticles = (choisi) => '<option value="">— Choisir l\'article —
   + articlesActifs().slice().sort((a, b) => a.nom.localeCompare(b.nom)).map((a) => `<option value="${esc(a.id)}" ${a.id === choisi ? 'selected' : ''}>${esc(a.nom)}${a.prix ? ' – ' + euros(a.prix) : ''}</option>`).join('');
 
 function lignesValides(cmd) { return cmd.lignes.filter((l) => l.articleId && l.articleId !== '-'); }
-const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => importPasses || c.date >= aujourdHui()) : []);
+const commandesRetenues = () => (importEtat ? importEtat.commandes.filter((c) => importPasses || !c.date || c.date >= aujourdHui()) : []);
 function problemesImport() {
   if (!importEtat) return 0;
-  return commandesRetenues().reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
+  return commandesRetenues().filter((c) => !c.date).length + commandesRetenues().reduce((n, c) => n + c.lignes.filter((l) => !l.articleId || (l.articleId !== '-' && !(l.prix > 0))).length, 0);
 }
 
 function rendreApercuImport() {
@@ -1788,7 +1999,7 @@ function rendreApercuImport() {
   if (importEtat.fatale) { z.innerHTML = barre + `<div class="im-erreur">⚠️ ${esc(importEtat.fatale)}</div>`; return; }
   const { erreurs } = importEtat;
   const commandes = commandesRetenues();
-  const passees = importEtat.commandes.filter((c) => c.date < aujourdHui()).length;
+  const passees = importEtat.commandes.filter((c) => c.date && c.date < aujourdHui()).length;
   const parId = new Map(Donnees.articles.map((a) => [a.id, a]));
   const nomC = sansAccent($('#im-nom').value.trim()), telC = telPropre($('#im-tel').value);
   const memePersonne = (x) => (telC.length >= 10 && telPropre(x.tel) === telC) || (!!nomC && sansAccent((x.nom || '').trim()) === nomC);
@@ -1800,7 +2011,8 @@ function rendreApercuImport() {
     const st = valides.reduce((s, l) => s + l.prix * l.qte, 0); total += st; nbArt += valides.reduce((s, l) => s + l.qte, 0);
     const doublon = Donnees.commandes.some((x) => x.statut !== 'annulee' && x.retrait.date === c.date && memePersonne(x.client));
     return `<div class="im-cmd" data-ic="${ic}">
-      <h4><span>${esc(jourLong(c.date))}${c.heure ? ' · ' + esc(c.heure.replace(':', 'h')) : ''}</span><span>${euros(st)}</span></h4>
+      ${importEtat.texte ? `<div class="im-quand ${c.date ? '' : 'pb'}"><label>Pour le <input type="date" data-date value="${esc(c.date)}" min="${t}"></label><label>à <input type="time" data-heure step="300" value="${esc(c.heure)}"></label><b>${euros(st)}</b></div>${c.date ? `<div style="font-size:13px;color:var(--doux);margin-bottom:4px">${esc(jourLong(c.date))}</div>` : '<div class="im-alerte">Indiquez la date de la commande</div>'}`
+        : `<h4><span>${esc(jourLong(c.date))}${c.heure ? ' · ' + esc(c.heure.replace(':', 'h')) : ''}</span><span>${euros(st)}</span></h4>`}
       ${c.date < t ? '<div class="im-alerte">⚠️ Date déjà passée</div>' : ''}
       ${doublon ? '<div class="im-alerte">⚠️ Ce client a déjà une commande ce jour-là</div>' : ''}
       <table>${c.lignes.map((l, il) => {
@@ -1819,18 +2031,24 @@ function rendreApercuImport() {
     ${(src?.avert || []).map((a) => `<div class="im-alerte">⚠️ ${esc(a)}</div>`).join('')}
     ${passees ? `<div class="im-alerte">${importPasses ? `Les ${passees} jour(s) déjà passé(s) sont inclus.` : `${passees} jour(s) déjà passé(s) ne ser${passees > 1 ? 'ont' : 'a'} pas importé(s).`} <button type="button" class="btn petit" id="im-passes">${importPasses ? 'Les retirer' : 'Les importer quand même'}</button></div>` : ''}
     ${!commandes.length ? '<div class="vide">Aucune commande à importer pour ce client sur cet onglet.</div>' : ''}
+    ${importEtat.texte && !commandes.some((c) => c.lignes.length) ? '<div class="im-erreur">Aucun article repéré dans le texte. Corrigez le texte à gauche (ex. « 3 baguettes, 6 croissants ») puis touchez « Lire le texte ».</div>' : ''}
     ${erreurs.length ? `<div class="im-erreur"><b>${erreurs.length} ligne(s) ignorée(s) :</b><br>${erreurs.slice(0, 12).map(esc).join('<br>')}${erreurs.length > 12 ? '<br>…' : ''}</div>` : ''}
     ${pb ? `<div class="im-alerte">${pb} ligne(s) en rouge à compléter : choisissez l'article (ou « Ne pas importer ») et indiquez le prix s'il est demandé.</div>` : ''}
     ${html}
     <div class="im-bas">
       <div style="flex:1"><b>${commandes.length} commande${commandes.length > 1 ? 's' : ''}</b> · ${nbArt} article${nbArt > 1 ? 's' : ''} · <b>${euros(total)}</b></div>
       <button class="btn" id="im-annuler">Annuler</button>
-      <button class="btn prim" id="im-valider" ${pb || !commandes.length ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
+      <button class="btn prim" id="im-valider" ${pb || !commandes.some((c) => lignesValides(c).length) ? 'disabled' : ''}>Importer ${commandes.length > 1 ? 'les ' + commandes.length + ' commandes' : 'la commande'}</button>
     </div>`;
 }
 
 $('#im-apercu').addEventListener('change', (e) => {
   if (e.target.id === 'im-feuille') { choisirImport(Number(e.target.value), 0); return; }
+  if (e.target.matches('[data-date], [data-heure]')) {
+    const c = importEtat.commandes[Number(e.target.closest('[data-ic]').dataset.ic)];
+    if (e.target.matches('[data-date]')) c.date = e.target.value; else c.heure = e.target.value;
+    rendreApercuImport(); return;
+  }
   const tr = e.target.closest('tr[data-il]'); const cmd = e.target.closest('[data-ic]'); if (!tr || !cmd) return;
   const l = importEtat.commandes[Number(cmd.dataset.ic)].lignes[Number(tr.dataset.il)];
   if (e.target.matches('[data-choix]')) {
@@ -1876,7 +2094,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
         client: { id: idClient || undefined, nom, tel }, retrait: { date: c.date, heure: c.heure || heureDefaut },
         mode: importMode, livraison: { adresse },
         lignes: lignesValides(c).map((l) => { const a = parId.get(l.articleId); return { cle: nouvelId(), articleId: a.id, nom: a.nom, rayon: a.rayon, prix: l.prix, tva: a.tva, qte: l.qte, note: l.note }; }),
-        note: `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
+        note: importEtat.texte ? `D'après ${/^texte/.test(importEtat.fichier) ? 'un message' : 'la capture « ' + importEtat.fichier + ' »'}` : `Importée depuis « ${importEtat.fichier} »`, acompte: 0, payee: false, vendeur: importVendeur, statut: 'a_preparer',
       });
       faites++;
     }
@@ -1896,6 +2114,7 @@ $('#im-apercu').addEventListener('click', async (e) => {
     }
   }
   toast(plusieurs ? '✅ Tous les clients de l\'onglet sont importés' : fait);
+  if (importEtat.texte) { $('#im-texte').value = ''; $('#im-texte-info').textContent = ''; }
   importEtat = null; importSource = null; $('#im-nom').value = ''; $('#im-tel').value = ''; $('#im-adresse').value = ''; majClientImport();
   majRappels();
   $('#recherche-cmd').value = plusieurs ? '' : nom; filtrePeriode = 'avenir'; filtreStatut = 'toutes';
