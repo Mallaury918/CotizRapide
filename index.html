@@ -138,6 +138,7 @@
   .auth-card input:focus{ outline:2px solid var(--accent); outline-offset:1px; }
   .auth-card .btn-primary{ width:100%; }
   .auth-error{ font-size:12px; color:var(--danger); min-height:1em; }
+  .auth-skip-note{ font-size:11px; color:var(--ink-faint); margin:0; line-height:1.5; }
 
   .layout{ display:grid; grid-template-columns:0.95fr 1.05fr; gap:18px; align-items:start; }
   @media (max-width:900px){ .layout{ grid-template-columns:1fr; } }
@@ -399,6 +400,8 @@
     </label>
     <div class="auth-error" id="auth-error"></div>
     <button class="btn-primary" type="submit" id="auth-submit">Se connecter</button>
+    <button type="button" class="link-btn" id="auth-skip-btn" style="margin-top:4px;">Continuer sans compte</button>
+    <p class="auth-skip-note">À utiliser si la connexion ne fonctionne plus (ex : service de synchronisation indisponible). Vos factures seront alors stockées uniquement sur cet appareil, sans synchronisation ni partage avec un autre appareil.</p>
   </form>
 </div>
 
@@ -699,8 +702,13 @@
   }
 
   var supabaseSyncStarted = false;
+  // Once true, the Supabase auth listener below must never reassert the login screen again —
+  // it keeps listening in the background (e.g. a slow/failing request that resolves after the
+  // skip) and would otherwise yank the user back out of the local fallback they just chose.
+  var authBypassed = false;
 
   function showAuthGate(errorMsg){
+    if(authBypassed) return;
     document.getElementById('boot-loading').hidden = true;
     document.getElementById('page-root').hidden = true;
     document.getElementById('auth-gate').hidden = false;
@@ -765,6 +773,13 @@
   document.getElementById('logout-btn').addEventListener('click', function(){
     if(!supa) return;
     supa.auth.signOut();
+  });
+  // Escape hatch for when the Supabase project itself is unreachable (paused, deleted, wrong
+  // account...) rather than just a wrong password — there's no other way back into the tool
+  // short of fixing that project, so this lets work continue locally in the meantime.
+  document.getElementById('auth-skip-btn').addEventListener('click', function(){
+    authBypassed = true;
+    initLocalBackend();
   });
 
   // ---------------- CRUD ----------------
